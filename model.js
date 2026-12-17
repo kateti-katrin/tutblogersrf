@@ -1,5 +1,5 @@
 'use strict';
-const STORE = 'tutblogery-v4';
+const STORE = 'bloggo-home-v1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -7,6 +7,16 @@ const uid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());
 const money = n => new Intl.NumberFormat('ru-RU').format(Number(n)||0)+' ₽';
+const starterHandles={1:'anna_morozova',2:'mikhail_volkov',3:'maria_orlova',4:'ilya_sokolov',5:'daria_belova',6:'polina_lebedeva',7:'katrin'};
+function profileHandle(account){
+ return account.handle??starterHandles[account.id]??(account.name==='Линия'?'liniya':'');
+}
+function profileHandleFrom(fd,account){
+ if(!fd.has('handle'))return profileHandle(account);
+ const handle=String(fd.get('handle')).trim().replace(/^@/,'');
+ assertOK(!handle||/^[a-z\d_.]{2,32}$/i.test(handle),'Укажите ник из 2–32 латинских букв, цифр, точек или знаков подчёркивания.');
+ return handle;
+}
 const date = s => s ? new Date(s+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}) : 'Не указана';
 const stamp = s => new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function safeUrl(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
@@ -23,11 +33,27 @@ const renamedProfile=state.people.find(p=>p.id===7);
 if(renamedProfile?.name==='Екатерина Титова'){renamedProfile.name='Катрин';try{localStorage.setItem(STORE,JSON.stringify(state));}catch{}}
 let role=sessionStorage.getItem('tut-v4-role')||'advertiser';
 let personId=Number(sessionStorage.getItem('tut-v4-person'))||7;
-let selected=[], filters={q:'',topic:'',platform:''}, dirty=false, conflict=false, storageFailed=false;
+const catalogueFilterDefaults={q:'',topics:[],platforms:[],format:'',geography:'',audience:'',priceMin:'',priceMax:'',viewsMin:''};
+let selected=[], filters={...catalogueFilterDefaults}, dirty=false, conflict=false, storageFailed=false;
 const person = id => state.people.find(p=>p.id===Number(id));
+const savedAuthorIds=()=>role==='advertiser'?state.saved:(state.savedByBlogger?.[personId]||[]);
 const campaignById = id => state.campaigns.find(c=>c.id===id);
 const dealById = id => state.deals.find(d=>d.id===id);
 const campaignDeals = c => state.deals.filter(d=>d.campaignId===c.id);
+const campaignApplicationPath=(c,a)=>'campaign/'+c.id+'/recruitment/'+a.id;
+function dealApplication(d){
+ if(d.source!=='application')return undefined;
+ const entry=campaignById(d.campaignId)?.request.applications.find(a=>a.personId===d.personId);
+ if(!entry)return undefined;
+ const candidates=[entry,...(entry.history||[])];
+ if(d.applicationId)return candidates.find(a=>a.id===d.applicationId);
+ const first=d.chat[0];
+ return candidates.find(a=>first?.role==='blogger'&&first.at===a.at&&first.text===a.text);
+}
+function dealMessages(d){
+ const application=dealApplication(d),first=d.chat[0];
+ return application&&first?.role==='blogger'&&first.at===application.at&&first.text===application.text?d.chat.slice(1):d.chat;
+}
 const participating = d => !['declined','cancelled'].includes(d.status);
 const reserved = c => campaignDeals(c).filter(participating).length;
 const currentTerms = d => d.terms[d.terms.length-1];
@@ -42,7 +68,22 @@ function reconcileRecruitment(c){
   if(c.request.status==='open'&&reserved(c)>=c.request.target){c.request.status='closed';c.request.reason='quota';}
   else if(c.request.status==='closed'&&c.request.reason==='quota'&&reserved(c)<c.request.target){c.request.status='open';c.request.reason='';}
 }
-function briefTerms(c,p){return {price:p.price,date:c.start,...clone(c.brief),scope:c.brief.deliverables}}
+function creatorChannels(profile){
+ if(profile.channels?.length)return profile.channels;
+ const {platform,followers,views,price,audience,formats,formatKinds,gallery}=profile;
+ return [{platform,followers,views,price,audience,formats,formatKinds,gallery}];
+}
+function channelMetricValue(value){
+ const input=String(value??'').replace(/\s/g,'').replace(',','.');
+ if(!input)return null;
+ const number=parseFloat(input);
+ if(!Number.isFinite(number)||number<0)return null;
+ return Math.round(number*(input.includes('млн')?1000000:input.includes('тыс')?1000:1));
+}
+function channelPriceFor(p,platform){
+ return creatorChannels(p).find(channel=>channel.platform===platform)?.price;
+}
+function briefTerms(c,p){return {price:channelPriceFor(p,c.brief.platform)??c.brief.priceMin,date:c.start,...clone(c.brief),scope:c.brief.deliverables}}
 function addTerms(d,terms,by){d.terms.push({...terms,at:now(),by,approved:{advertiser:by==='advertiser',blogger:by==='blogger'}});activity(d,'Предложена версия условий '+d.terms.length)}
 function makeDeal(c,p,source,terms){const d={id:uid(),campaignId:c.id,personId:p.id,source,status:'negotiation',terms:[],placements:[],chat:[],history:[],payment:{status:'unmarked'},completedAt:null};addTerms(d,terms,'advertiser');state.deals.push(d);if(!c.shortlist.includes(p.id))c.shortlist.push(p.id);reconcileRecruitment(c);eventFor('blogger','Подтвердите условия: '+c.name,'deal/'+d.id,p.id);return d}
 function startDeal(d){d.status='active';d.placements=Array.from({length:currentTerms(d).qty},(_,i)=>({id:uid(),number:i+1,plannedDate:currentTerms(d).date,scriptVersions:[],finalVersions:[],publication:null,publicationHistory:[],statsVersions:[],mark:null}));activity(d,'Обе стороны подтвердили условия. Началась подготовка');tellOther(d,'Условия подтверждены: '+campaignById(d.campaignId).name);reconcileRecruitment(campaignById(d.campaignId));}
@@ -71,19 +112,19 @@ function deadlineLabel(day){return !day?'Срок не согласован':dea
 function placementDue(p,d,stage){const t=currentTerms(d);return stage==='script'?(p.scriptDue||t.scriptDue||''):stage==='final'?(p.finalDue||t.finalDue||''):stage==='review'?(p.reviewDue||t.reviewDue||''):stage==='publication'?(p.plannedDate||t.date):stage==='stats'?statsDue(p,d):''}
 function taskEntry(text,sub,path,due='',extra={}){return {text,sub,path,due,timing:deadlineState(due),...extra}}
 function tasks(){const rows=[];
- if(role==='advertiser')for(const c of state.campaigns.filter(c=>c.status==='active'))for(const a of c.request.applications.filter(a=>a.status==='pending'))rows.push(taskEntry('Рассмотреть отклик',c.name+' · '+person(a.personId).name,'campaign/'+c.id+'/request'));
+ if(role==='advertiser')for(const c of state.campaigns.filter(c=>c.status==='active'))for(const a of c.request.applications.filter(a=>a.status==='pending'))rows.push(taskEntry('Рассмотреть отклик',c.name+' · '+person(a.personId).name,campaignApplicationPath(c,a)));
  for(const d of ownDeals()){
  const c=campaignById(d.campaignId),t=currentTerms(d),sub=c.name+' · '+(role==='advertiser'?person(d.personId).name:(c.brand||'Рекламодатель')),base={dealId:d.id};
  const push=(text,path='deal/'+d.id,due='',extra={})=>rows.push(taskEntry(text,sub,path,due,{...base,...extra}));
  if(d.status==='negotiation'&&!t.approved[role])push('Подтвердить условия');
  if(d.status!=='active')continue;
- if(d.issues?.some(i=>i.status==='open'&&i.by===role))push('Проверить открытый вопрос','deal/'+d.id+'/chat');
+ if(d.issues?.some(i=>i.status==='open'&&i.by===role))push('Проверить открытый вопрос');
  if(d.pendingTerms&&!d.pendingTerms.approved[role])push('Рассмотреть изменение условий');
  if(d.cancelRequest?.status==='pending'&&d.cancelRequest.by!==role)push('Рассмотреть запрос отмены');
  for(const p of d.placements){const s=latest(p.scriptVersions),f=latest(p.finalVersions),st=latest(p.statsVersions);let text='',stage='',review=false;
  if(role==='advertiser'){if(s?.status==='submitted'){text='Проверить сценарий';stage='script';review=true}else if(f?.status==='submitted'){text='Проверить материал';stage='final';review=true}else if(p.publication?.status==='submitted'){text='Проверить публикацию';stage='publication';review=true}else if(st?.status==='submitted'){text='Проверить статистику';stage='stats';review=true}}
  else {if(t.script&&(!s||s.status==='revision')){text=s?'Исправить сценарий':'Подготовить сценарий';stage='script'}else if((!t.script||s?.status==='approved')&&(!f||f.status==='revision')){text=f?'Исправить материал':'Подготовить материал';stage='final'}else if(f?.status==='approved'&&(!p.publication||p.publication.status==='revision')){text=p.publication?'Исправить публикацию':'Добавить ссылку';stage='publication'}else if(p.publication?.status==='approved'&&(!st||st.status==='revision')&&(st?.status==='revision'||statsDue(p,d)<=today())){text=st?'Уточнить статистику':'Добавить статистику';stage='stats'}}
- if(text)rows.push(taskEntry(text,sub+' · Размещение '+p.number,'deal/'+d.id+'/placement/'+p.id,placementDue(p,d,review?'review':stage),{dealId:d.id,placementId:p.id,placementNumber:p.number,stage}));
+ if(text)rows.push(taskEntry(text,sub+' · Размещение '+p.number,'deal/'+d.id+'/placement/'+p.id+'/'+stage,placementDue(p,d,review?'review':stage),{dealId:d.id,placementId:p.id,placementNumber:p.number,stage}));
  }
  if(role==='blogger'&&d.payment.status==='sent')push('Подтвердить оплату','deal/'+d.id+'/payment');
  if(role==='advertiser'&&d.payment.status==='disputed')push('Уточнить оплату','deal/'+d.id+'/payment');
@@ -104,11 +145,67 @@ function waitingItems(){const rows=[],ts=tasks();
  if(d.payment.status==='unmarked'&&role==='blogger'&&(currentTerms(d).paymentMode==='prepay'||currentTerms(d).paymentDue||d.placements.some(p=>p.publication?.status==='approved')))push('Ждем отметку оплаты рекламодателем',currentTerms(d).paymentDue||'');
  if(role==='blogger'&&readyToComplete(d))push('Ждем завершения рекламодателем');
  }
- if(role==='blogger')for(const c of state.campaigns)for(const a of c.request.applications.filter(a=>a.personId===personId&&a.status==='pending'))rows.push(taskEntry('Отклик на рассмотрении',c.name,'requests/'+c.id));
  return rows;
 }
 function completedToday(){return ownDeals().flatMap(d=>(d.history||[]).filter(h=>h.role===role&&new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date(h.at))===today()&&(h.kind==='completed'||(!h.kind&&/отправлен|согласован|подтвердил|принят|завершен|добавлен|отмечена/i.test(h.text)))).map(h=>({...h,path:'deal/'+d.id,dealId:d.id}))).sort((a,b)=>b.at.localeCompare(a.at))}
-function normalizeState(){for(const d of state.deals){d.paymentHistory ||= [];d.issues ||= [];d.changeHistory ||= [];for(const p of d.placements){p.plannedDate ||= currentTerms(d).date;p.publicationHistory ||= []}}}
+function saveProfilePortfolio(profile,works){
+ profile.gallery=works;
+ profile.portfolioText=works[0]?.description||'';
+ profile.portfolio=works[0]?.url||'';
+}
+function normalizeState(){
+ state.articleInteractions ||= {};
+ if(!state.articleCommentExamplesVersion){
+  const discussion=state.articleInteractions.brief ||= {likes:[],comments:[]};
+  discussion.comments ||= [];
+  if(!discussion.comments.some(item=>item.id==='brief-example-comment')){
+   discussion.comments.push({id:'brief-example-comment',author:'Анна Морозова',at:'2026-12-08T09:00:00+03:00',example:true,
+    text:'Люблю, когда в брифе отдельно указано, что обязательно, а что можно предложить самой. Так проще сразу придумать свою подачу.'});
+  }
+  state.articleCommentExamplesVersion=1;
+ }
+ for(const thread of Object.values(state.articleInteractions)){
+  (thread.comments||[]).forEach((comment,index)=>{comment.id ||= 'legacy-comment-'+(index+1);});
+ }
+ if(!state.catalogueExamplesVersion){
+  for(const example of catalogueExamplePeople){
+   if(!state.people.some(p=>p.id===example.id))state.people.push(clone(example));
+  }
+  for(const p of state.people){
+   if([1,7].includes(p.id))p.verificationStatus??='sample-confirmed';
+  }
+  if(state.company.name==='Линия')state.company.verificationStatus??='sample-confirmed';
+  state.catalogueExamplesVersion=1;
+ }
+ if(!state.channelExamplesVersion){
+  const example=state.people.find(p=>p.id===10&&p.name==='София Миронова'&&p.platform==='Instagram');
+  if(example&&!example.channels)example.channels=[
+   creatorChannels(example)[0],
+   {platform:'Telegram',followers:9100,views:2300,price:11000,
+    audience:'Женщины 35–44 · Казань',formats:'Авторский пост с фотографиями',formatKinds:['post']},
+  ];
+  state.channelExamplesVersion=1;
+ }
+ const testNames=[
+  ['Демо UX — подбор авторов','Капсула на каждый день'],
+  ['Демо UX — декабрьская подборка','Декабрьская капсула'],
+ ];
+ for(const [oldName,name] of testNames){
+  const campaign=state.campaigns.find(c=>c.name===oldName&&c.brand==='Демо бренд');
+  if(!campaign)continue;
+  campaign.name=name;
+  campaign.brand='Линия';
+  for(const event of state.events){
+   if(event.path?.includes(campaign.id)||state.deals.some(d=>d.campaignId===campaign.id&&event.path?.includes(d.id))){
+    event.text=event.text.replace(oldName,name);
+   }
+  }
+ }
+ for(const d of state.deals){
+  d.paymentHistory ||= [];d.issues ||= [];d.changeHistory ||= [];
+  for(const p of d.placements){p.plannedDate ||= currentTerms(d).date;p.publicationHistory ||= []}
+ }
+}
 normalizeState();
 function save(){normalizeState();try{state.revision++;localStorage.setItem(STORE,JSON.stringify(state));storageFailed=false;return true}catch{storageFailed=true;toast('Не удалось сохранить данные в браузере. Освободите место и повторите сохранение.');return false}}
 function syncBeforeAction(){try{const next=JSON.parse(localStorage.getItem(STORE));if(next&&next.revision>state.revision){if(dirty){conflict=true;showConflict();return false}state=next;normalizeState();}}catch{}return true}
