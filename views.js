@@ -10,38 +10,74 @@ const empty=(title,text,action='')=>`<div class="empty"><h2>${title}</h2><p>${te
 const section=(title,content,action='')=>`<section class="section"><div class="section-head"><h2>${title}</h2>${action}</div>${content}</section>`;
 const head=(title,sub='',action='')=>`<header><div><h1>${esc(title)}</h1>${sub?`<p class="muted">${sub}</p>`:''}</div><div class="actions">${action}</div></header>`;
 const form=(type,id,body,extra='')=>`<form class="form" data-form="${type}" data-id="${esc(id)}" ${extra}>${body}</form>`;
-const submit=(text,value='',cls='primary')=>`<button class="${cls}" ${value?`name="intent" value="${value}"`:''}>${text}</button>`;
+const submit=(text,value='',cls='primary')=>`<button type="submit" class="${cls}" ${value?`name="intent" value="${value}"`:''}>${text}</button>`;
 const facts=items=>`<dl class="facts">${items.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
+const sidebarSymbols = {
+ tasks:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7 12 3 3 7-7"/>',
+ overview: '<path d="M3 10.1c0-1 .35-1.6 1.1-2.2l6-5a3 3 0 0 1 3.8 0l6 5c.75.6 1.1 1.2 1.1 2.2v8.1a2.8 2.8 0 0 1-2.8 2.8h-3.8v-6a1 1 0 0 0-1-1h-2.8a1 1 0 0 0-1 1v6H5.8A2.8 2.8 0 0 1 3 18.2Z"/>',
+ requests: '<rect x="4" y="3" width="16" height="18" rx="3.5"/><path d="M8 8h8m-8 4h8m-8 4h4"/>',
+ bloggers: '<circle cx="9" cy="8" r="3.65"/><path d="M2 19.5c0-3.3 2.9-5.3 7-5.3s7 2 7 5.3M15.5 4.6a3.6 3.6 0 0 1 0 6.8m2.5 3c2.5.8 4 2.55 4 5.1"/>',
+ campaigns: '<path d="M8 15H5.5A3.5 3.5 0 0 1 2 11.5v-1A3.5 3.5 0 0 1 5.5 7H8c3 0 5.9-1.5 8.5-3.5a1 1 0 0 1 1.6.8v13.4a1 1 0 0 1-1.6.8C13.9 16.5 11 15 8 15ZM8 7v8m-3 0 1.35 5a1.5 1.5 0 0 0 1.45 1.1H10l-1.5-6M21 9.2a4 4 0 0 1 0 3.6"/>',
+ messages: '<path d="M21.5 11.5c0 5-4.1 8.6-9.5 8.6-1.4 0-2.6-.2-3.8-.6L3 21l1.55-4.3a8 8 0 0 1-2.05-5.2c0-4.9 4.1-8.6 9.5-8.6s9.5 3.7 9.5 8.6Z"/><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" stroke-width="2.45"/>',
+ profile: '<circle cx="12" cy="7" r="4.25"/><path d="M4 20.5c0-4 3.2-6.3 8-6.3s8 2.3 8 6.3"/>'
+};
+function sidebarIcon(name){
+ return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sidebarSymbols[name]}</svg>`;
+}
+
+function profileNavigation(active){
+ const advertiser = role === 'advertiser';
+ const account = advertiser ? state.company : person(personId);
+ const handle = profileHandle(account);
+ const selected = ['company-profile','creator-profile','saved'].includes(active);
+ return `<div class="profile-switch">
+  <button type="button" class="nav account-button${selected?' active':''}" data-action="role-menu"
+   aria-label="Профиль: ${esc(account.name)}" aria-expanded="false" aria-controls="role-menu"${selected?' aria-current="location"':''}>
+   ${avatar(account)}<span class="profile-name">${esc(account.name)}</span>${handle ? `<span class="profile-handle" title="${esc(handle)}">${esc(handle)}</span>` : ''}
+  </button>
+  <div id="role-menu" class="role-menu" hidden>
+   <div class="account-identity">${avatar(account)}<span>${esc(account.name)}<small>${advertiser?'Рекламодатель':'Блогер'}</small></span></div>
+   ${link('Мой профиль',advertiser?'company-profile':'creator-profile')}
+   ${link('Сохранённые блогеры','saved')}
+   <small>Переключить кабинет</small>
+   ${button('Рекламодатель','switch','advertiser')}
+   ${button('Блогер','switch','blogger')}
+   ${advertiser?'':select('Демо-профиль','demoPerson',state.people.map(p=>[p.id,p.name]),personId)}
+  </div>
+ </div>`;
+}
 function shell(){
  const [page,id,view]=route(),advertiser=role==='advertiser';
  const workspace=advertiser?'campaigns':'projects';
  const active=page==='deal'&&view==='chat'?'messages':
   page==='requests'&&(id==='mine'||view==='mine')&&!advertiser?'projects':({
-  article:'overview',tasks:workspace,team:'messages',campaign:'campaigns',create:'campaigns',
+  article:'overview',tasks:'tasks',team:'messages',campaign:'campaigns',create:'campaigns',
   profile:advertiser&&campaignById(view)?'campaigns':'bloggers',
   bloggers:advertiser&&campaignById(id)?'campaigns':'bloggers',
   compare:advertiser&&campaignById(id)?'campaigns':'bloggers',add:'campaigns',invite:'campaigns',deal:workspace,
  })[page]||page;
- const notices=state.events.filter(e=>!e.read&&e.target===role&&(advertiser||e.personId===personId)).length;
+ const notices=state.events.filter(e=>!e.read&&canSeeEvent(e)).length;
  const unread=conversationRows().reduce((total,conversation)=>total+conversation.unread,0);
- const shared=[['overview','Главная'],['requests','Заявки','tasks'],['bloggers','Блогеры']];
- const personal=[advertiser?['campaigns','Мои кампании']:['projects','Мои сотрудничества','campaigns'],['messages','Сообщения']];
- const group=(title,items)=>`<div class="nav-group" role="group" aria-label="${title}">
-  <div class="nav-group-links">${items.map(([id,text,symbol=id])=>
-   `<a href="#${id}" class="nav ${active===id?'active':''}"${active===id?' aria-current="page"':''}>${icon(symbol)}${text}${id==='messages'&&unread?`<span class="count" aria-label="Непрочитанных сообщений: ${unread}">${unread}</span>`:''}</a>`
-  ).join('')}</div>
+ const shared=[['overview','Главная'],advertiser?['bloggers','Блогеры']:['requests','Открытые проекты']];
+ const personal=[['tasks','Задачи'],advertiser?['campaigns','Мои кампании']:['projects','Мои сотрудничества','campaigns'],['messages','Сообщения']];
+ const group=(title,items,extra='')=>`<div class="nav-group" role="group" aria-label="${title}">
+  <div class="nav-group-links">${items.map(([id,text,symbol=id])=>{
+   const count = id==='messages' ? unread : 0;
+   const accessibleLabel = count ? ` aria-label="${text}, есть непрочитанные"` : '';
+   return `<a href="#${id}" class="nav ${active===id?'active':''}"${active===id?' aria-current="page"':''}${accessibleLabel}>
+    <span class="nav-symbol">${sidebarIcon(symbol)}${count?`<span class="unread-dot message-dot" aria-hidden="true"></span>`:''}</span>${text}
+   </a>`;
+  }).join('')}${extra}</div>
  </div>`;
  const sidebar=$('#sidebar');
  sidebar.classList.remove('is-mobile-menu-open');
- sidebar.innerHTML=`<div class="sidebar-heading">${link('<img src="assets/logo.svg" alt="Bloggo">','overview','brand')}
- <div class="sidebar-heading-actions">
+ sidebar.innerHTML=`<div class="sidebar-heading">${link('<img class="brand-mark" src="assets/logo-wordmark.svg" alt="Bloggo">','overview','brand')}
+ <div class="sidebar-heading-actions"><button type="button" class="mobile-pal" data-bot aria-label="Открыть помощника Bloggo">${face(tone())}</button><a class="notification-button ${page==='notifications'?'active':''}" href="#notifications"${page==='notifications'?' aria-current="page"':''} aria-label="Уведомления${notices?', есть непрочитанные':''}" title="Уведомления">${icon('bell')}${notices?`<span class="unread-dot notification-dot" aria-hidden="true"></span>`:''}</a>
  <button type="button" class="sidebar-mobile-toggle" data-action="mobile-menu" aria-expanded="false" aria-controls="sidebar-nav sidebar-account" aria-label="Открыть меню" title="Открыть меню">${icon('menu')}</button></div></div>
  <nav id="sidebar-nav" data-mobile-navigation aria-label="Основная навигация">${group('Публичные страницы',shared)}${group('Личный кабинет',personal)}</nav>
  <div id="sidebar-account" class="bottom" data-mobile-navigation>
- <div class="profile-switch"><button class="account account-button" data-action="role-menu" aria-expanded="false" aria-controls="role-menu">${avatar(advertiser?state.company:person(personId))}<span>${esc(advertiser?state.company.name:person(personId).name)}<small>${advertiser?'Рекламодатель':'Блогер'}</small></span>${icon('arrow')}</button>
- <div id="role-menu" class="role-menu" hidden>${link('Мой профиль',advertiser?'company-profile':'creator-profile')}${link('Сохранённые блогеры','saved')}<small>Переключить кабинет</small>${button('Рекламодатель','switch','advertiser')}${button('Блогер','switch','blogger')}${!advertiser?select('Демо-профиль','demoPerson',state.people.map(p=>[p.id,p.name]),personId):''}</div></div>
- <div id="companion">${companion()}</div><div class="sidebar-utilities">${link(icon('help')+'Помощь','help','sidebar-help')}
- <a class="notification-button ${page==='notifications'?'active':''}" href="#notifications"${page==='notifications'?' aria-current="page"':''} aria-label="Уведомления${notices?', непрочитанных: '+notices:''}" title="Уведомления">${icon('bell')}${notices?`<span class="notification-count">${notices}</span>`:''}</a></div></div>`;
+ <div id="companion">${companion()}</div>${profileNavigation(active)}<div class="sidebar-utilities">${link(icon('help')+'Помощь','help','sidebar-help')}</div></div>`;
 }
 function homeSection(label,content){
  return `<section class="section" aria-label="${label}">${content}</section>`;
@@ -108,7 +144,7 @@ async function shareArticle(id){
 
 const homeArticles=[
  {
-  id:'brief',tags:['совет','дляблогеров'],published:'2026-12-08',title:'Как написать бриф, в котором есть место для идеи',
+  id:'brief',author:'Катрин',hook:'Как оставить в брифе место для идеи?',tags:['совет','дляблогеров'],published:'2026-12-08',title:'Как написать бриф, в котором есть место для идеи',
   summary:'Что зафиксировать до съемки и что обсудить с автором.',
   paragraphs:[
    'Сформулируйте задачу в одном предложении. Что зритель должен понять о продукте и какое действие может сделать после просмотра?',
@@ -117,7 +153,7 @@ const homeArticles=[
   ],
  },
  {
-  id:'report',tags:['разборкейса'],published:'2026-12-05',title:'Как сравнить результаты двух интеграций',
+  id:'report',author:'Катрин',hook:'Просмотров больше. А заказов?',tags:['разборкейса'],published:'2026-12-05',title:'Как сравнить результаты двух интеграций',
   summary:'Какие данные нужны, чтобы объяснить итог кампании.',
   paragraphs:[
    'В учебном примере бренд заказал два ролика. Один получил больше просмотров, другой привел больше первых заказов. Если цель кампании — новые покупатели, основание для сравнения нужно искать в данных о заказах.',
@@ -126,7 +162,7 @@ const homeArticles=[
   ],
  },
  {
-  id:'version',tags:['история'],published:'2026-12-03',title:'Три версии ролика перед выходом',
+  id:'version',author:'Катрин',hook:'Три версии ролика. Какая пойдёт в эфир?',tags:['история'],published:'2026-12-03',title:'Три версии ролика перед выходом',
   summary:'Как команда сверила файл и сохранила подачу автора.',
   paragraphs:[
    'Представим команду перед публикацией интеграции. В переписке лежат три монтажа. Бренд написал «согласовано», а блогер после этого дослал файл с новым титром.',
@@ -142,13 +178,42 @@ function articleTags(article){
 function editorialSignature(name){
  return `<span class="editorial-signature">${avatar({name})}<strong>${esc(name)}</strong></span>`;
 }
-function homePopular(){
- return section('Журнал',`<div class="home-articles">${homeArticles.map(article=>
-  `<article>${link(`<div class="home-article-cover">${framePhoto(homeArticles.indexOf(article)+1)}${articleTags(article)}</div>
-  <div class="home-article-copy"><h3>${esc(article.title)}</h3><p>${esc(article.summary)}</p>
-  <div class="editorial-meta">${editorialSignature('Катрин')}<time datetime="${article.published}">${date(article.published)}</time></div></div>`,
-  'article/'+article.id,'home-article-card home-article-card--'+article.id)}</article>`
- ).join('')}</div>`);
+const articleDate = value => value.split('-').reverse().join('/');
+function homePopular(all=false){
+ const categories = {brief:'Совет', report:'Разбор кейса', version:'За кадром'};
+ return `<section class="magazine" aria-labelledby="magazine-title">
+  <header class="magazine-header"><h2 id="magazine-title">Статьи</h2>
+   <div class="magazine-tools">${all?'':link('Все статьи','articles','magazine-more')}
+   ${all?'':`
+   <div class="magazine-controls">
+    <button type="button" class="article-back" data-article-step="-1" aria-controls="article-track" aria-label="Предыдущие статьи" disabled>${icon('arrow')}</button>
+    <button type="button" data-article-step="1" aria-controls="article-track" aria-label="Следующие статьи" disabled>${icon('arrow')}</button>
+   </div>
+  `}</div></header>
+  <div class="covers" id="article-track">${homeArticles.map(article => `
+   <article>
+    <a class="cover cover-${article.id}" href="#article/${article.id}">
+     <span class="cover-type">${categories[article.id]}</span>
+     <h3>${esc(article.hook)}</h3>
+    </a>
+    <footer class="byline">
+     <button data-byline="${article.id}" aria-label="Все статьи автора ${esc(article.author)}">
+      <span class="editorial-signature"><img class="author-photo" src="assets/article-author.webp" alt="" width="34" height="34"><strong>${esc(article.author)}</strong></span>
+     </button>
+     <time datetime="${article.published}">${articleDate(article.published)}</time>
+    </footer>
+   </article>`).join('')}
+  </div></section>`;
+}
+function articlesView(){
+ return link('← На главную','overview','crumb')+`<div class="bg-home article-directory">${homePopular(true)}</div>`;
+}
+function authorArticles(id){
+ const {author} = homeArticles.find(article => article.id === id);
+ const links = homeArticles.filter(article => article.author === author).map(article =>
+  link(`${esc(article.title)}<small>${articleDate(article.published)}</small>`, 'article/'+article.id, 'bg-task')
+ );
+ openEditorialDialog('Статьи · '+author,`<div class="inside">${links.join('')}</div>`);
 }
 const commentReactions={useful:['👍','Полезно'],support:['👏','Поддерживаю'],thanks:['✨','Спасибо']};
 function articleComment(id,item,parent){
@@ -204,10 +269,10 @@ function articleView(id){
   link(`<div class="home-article-cover" aria-hidden="true"></div><div class="home-article-copy">${articleTags(item)}<h3>${esc(item.title)}</h3></div>`,
    'article/'+item.id,'home-article-card home-article-card--'+item.id)
  );
- return link('← На главную','overview','crumb')+`<div class="editorial-layout">
+ return link('← Все статьи','articles','crumb')+`<div class="editorial-layout">
   <article class="editorial-article home-article-card--${article.id}">
-   <header><div>${articleTags(article)}<h1>${esc(article.title)}</h1>
-   <div class="editorial-meta">${editorialSignature('Катрин')}<time datetime="${article.published}">${date(article.published)}</time></div></div></header>
+   <header><div><h1>${esc(article.title)}</h1>
+   <div class="editorial-meta">${editorialSignature(article.author)}<time datetime="${article.published}">${articleDate(article.published)}</time></div>${articleTags(article)}</div></header>
    <div class="home-article-cover" aria-hidden="true"></div>
    <div class="editorial-article-body">${article.paragraphs.map(p=>`<p>${esc(p)}</p>`).join('')}</div>
    <div class="editorial-actions" aria-label="Действия со статьей">
@@ -222,38 +287,50 @@ function articleView(id){
 
 function taskPage(current=''){
  const advertiser=role==='advertiser',name=advertiser?(state.company.contact||state.company.name):person(personId).name;
- const visible=tasks().sort(homeTaskOrder).filter(t=>!current||t.timing===current);
+ const all=tasks().sort(homeTaskOrder);
+ const actionable=all.filter(t=>current?t.timing===current:t.timing!=='later');
+ const upcoming=all.filter(t=>t.timing==='later');
  const waiting=waitingItems().sort(homeTaskOrder),done=completedToday();
  const allFilters=[['','Все'],['today','Сегодня'],['overdue','Просрочено']];
- const filters=`<nav class="task-filters" aria-label="Фильтр задач">${allFilters.map(([id,label])=>
-  `<a class="task-filter ${id===current?'active':''}" href="#tasks${id?'/'+id:''}"${id===current?' aria-current="true"':''}>${label}</a>`
+ const filters=`<nav class="workspace-filters task-filters" aria-label="Фильтр задач">${allFilters.map(([id,label])=>
+  `<a class="task-filter ${id===current?'active':''}" href="#tasks${id?'/'+id:''}"${id===current?' aria-current="page"':''}>${label}</a>`
  ).join('')}</nav>`;
  const cards=items=>`<div class="home-actions">${items.map(simpleActionCard).join('')}</div>`;
- const more=visible.length>3?`<details class="more-tasks"><summary>Еще задачи</summary>${cards(visible.slice(3))}</details>`:'';
- const taskList=visible.length?cards(visible.slice(0,3))+more:`<div class="home-empty"><p>${current?'В этом списке пока нет задач.':'Сейчас нет задач, требующих вашего действия.'}</p>${current?'':link(advertiser?'Создать кампанию':'Посмотреть заявки',advertiser?'create':'requests','button')}</div>`;
+ const taskList=actionable.length?cards(actionable):`<div class="home-empty"><p>${current?'В этом списке пока нет задач.':'Сейчас нет задач, требующих вашего действия.'}</p></div>`;
  const activityList=done.length?`<ul class="home-done-list">${done.map(item=>`<li>${link(esc(item.text),item.path)}</li>`).join('')}</ul>`:'<p class="muted">Здесь появятся выполненные вами действия.</p>';
  return `<div class="home-simple tasks-page">
   <header class="home-greeting"><h1>${esc(name)}, привет!</h1></header>
   <div class="home-workspace">
-   <div class="home-main">${section('Задачи',filters+taskList)}${personalWorkSummary()}</div>
+   <div class="home-main"><section aria-label="Задачи к выполнению">${filters}${taskList}</section>${!current?section('Предстоит', (upcoming.length?cards(upcoming):'')+publicationAgenda(ownDeals())):''}${personalWorkSummary()}</div>
    <div class="home-aside">
     <section class="home-side-panel"><h2>Сделано сегодня</h2>${activityList}</section>
-    ${waiting.length?section('В ожидании',`<div class="home-wait-list">${waiting.map(simpleWaitingRow).join('')}</div>`):''}
+    ${waiting.length?section('Жду ответа',`<div class="home-wait-list">${waiting.map(simpleWaitingRow).join('')}</div>`):''}
     ${link('Новости проекта','team','home-side-link')}
    </div>
   </div>
  </div>`;
 }
 function homeTaskOrder(a,b){const rank={overdue:0,today:1,unscheduled:2,later:3};return (rank[a.timing]??2)-(rank[b.timing]??2)||(a.due&&b.due?a.due.localeCompare(b.due):0)||dashboardTaskRank(a)-dashboardTaskRank(b)}
-function homeTaskTiming(item){if(!item.due)return '';return `<span class="home-stage-timing">${item.timing==='today'?badge('Сегодня','green'):(item.timing==='overdue'?badge('Просрочено','amber'):'')+'<span>Срок: '+shortHomeDate(item.due)+'</span>'}</span>`}
+function homeTaskTiming(item){if(!item.due)return '';return `<span class="home-stage-timing">${item.timing==='today'?badge('Сегодня','workspace-today'):(item.timing==='overdue'?badge('Просрочено','amber'):'')+'<span>Срок: '+shortHomeDate(item.due)+'</span>'}</span>`}
 function shortHomeDate(day){if(!day)return '';const d=new Date(day+'T12:00:00'),months=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];return d.getDate()+' '+months[d.getMonth()]+(d.getFullYear()!==new Date(today()+'T12:00:00').getFullYear()?' '+d.getFullYear():'')}
-function homeBrand(c){const categories={'ex-campaign-wardrobe':'Бренд одежды','ex-campaign-coffee':'Кофейня','ex-campaign-care':'Уходовая косметика','ex-campaign-weekend':'Туристический проект','ex-campaign-home':'Товары для дома','ex-campaign-city':'Городские аксессуары','ex-campaign-books':'Книжный проект','ex-campaign-studio':'Творческое пространство'};return (categories[c.id]||'Бренд')+' «'+(c.brand||state.company.name)+'»'}
 function simpleActionCard(t){
- const parts=t.path.split('/'),d=t.dealId?dealById(t.dealId):parts[0]==='deal'?dealById(parts[1]):null,c=d?campaignById(d.campaignId):campaignById(parts[1]),terms=d?currentTerms(d):null,p=d&&t.placementId?d.placements.find(p=>p.id===t.placementId):null;
+ const [,id]=t.path.split('/'),d=dealById(t.dealId||id),c=campaignById(d?.campaignId||id);
  if(!c)return '';
- const action=t.waiting?'Открыть':t.text.replace('Проверить неполучение оплаты','Уточнить оплату').replace('Подтвердить условия','Согласовать условия').replace('Проверить и отметить оплату','Отметить оплату');
- const fresh=d?.status==='negotiation'&&role==='blogger'?(d.source==='invitation'?'Приглашение':'Условия по отклику'):!d?'Новый отклик':'';
- return `<article class="home-action-card"><div class="home-card-top"><div><p class="home-brand">${esc(homeBrand(c))}${role==='advertiser'&&d?' · '+esc(person(d.personId).name):''}</p><h3>${link(esc(c.name),t.path)}</h3>${fresh?`<span class="home-card-kind">${fresh}</span>`:''}</div><div class="home-price"><strong>${money(terms?terms.price:c.budget)}</strong><small>${terms?'за сотрудничество':'бюджет кампании'}</small></div></div><div class="home-card-bottom"><div class="home-card-meta"><p>${esc((terms||c.brief).platform+' · '+(terms||c.brief).format)}${p?' · Размещение '+p.number:''}</p>${terms?`<span class="home-publication-date">Публикация ${shortHomeDate(terms.date)}</span>`:`<span>${esc(t.sub.split(' · ').slice(1).join(' · '))}</span>`}${t.waiting?`<span class="task-wait-status">${esc(t.text)}</span>`:''}${homeTaskTiming(t)}</div>${link(esc(action),t.path,'button '+(t.waiting?'':'primary ')+'home-action-button')}</div></article>`;
+ const action=t.text.replace('Проверить неполучение оплаты','Уточнить оплату').replace('Подтвердить условия','Согласовать условия').replace('Проверить и отметить оплату','Отметить оплату');
+ const terms=d&&currentTerms(d);
+ const contact=role==='advertiser'?d&&person(d.personId)?.name:c.brand;
+ const amount=terms&&t.path.endsWith('/payment')?money(terms.price):'';
+ return `<a class="home-action-card compact-task-card" href="#${esc(t.path)}">
+  <div class="compact-task-copy">
+   <h3>${esc(action)}</h3>
+   <p class="compact-task-project">${esc([c.name,contact].filter(Boolean).join(' · '))}</p>
+   <div class="compact-task-meta">
+    ${homeTaskTiming(t)}
+    ${amount?`<span class="compact-task-amount">${amount}</span>`:''}
+   </div>
+  </div>
+  <span class="workspace-row-arrow" aria-hidden="true">${icon('arrow')}</span>
+ </a>`;
 }
 function simpleWaitingRow(item){
  const parts=item.path.split('/'),d=item.dealId?dealById(item.dealId):parts[0]==='deal'?dealById(parts[1]):null,c=d?campaignById(d.campaignId):campaignById(parts[1]),p=d?.placements.find(p=>p.id===item.placementId),detail=d?(role==='advertiser'?person(d.personId).name:(c.brand||'Рекламодатель'))+(p?' · Размещение '+p.number:''):'';
@@ -266,20 +343,37 @@ function campaignWidget(c){const ds=campaignDeals(c).filter(participating),needs
 function collaborationWidget(d){const c=campaignById(d.campaignId),task=tasks().find(t=>t.path.includes(d.id)),p=d.placements.find(p=>latest(p.statsVersions)?.status!=='approved');return `<article class="dashboard-project"><div class="widget-top"><span>${esc(c.brand||'Рекламодатель')}</span>${badge(d.status==='negotiation'?'Условия':'В работе',d.status==='negotiation'?'purple':'')}</div><h3>${link(esc(c.name),'deal/'+d.id)}</h3><p class="widget-date">Публикация: ${date(currentTerms(d).date)}</p>${widgetProgress([d])}<p class="widget-next">${esc(task?task.text:d.status==='negotiation'?dealStatus(d):p?placementStatus(p,d):d.payment.status==='sent'?'Подтвердите получение оплаты':'Ожидаем завершения сотрудничества')}</p><div class="widget-footer"><span>${money(currentTerms(d).price)} · ${currentTerms(d).qty} размещ.</span>${link('Открыть →',task?.path||'deal/'+d.id)}</div></article>`}
 function dashboardTask(t){return `<a class="dashboard-task" href="#${t.path}"><span><strong>${esc(t.text)}</strong><small>${esc(t.sub)}</small></span>${icon('arrow')}</a>`}
 function dashboardWaiting(ds,ts){const waiting=ds.filter(d=>!ts.some(t=>t.path.includes(d.id)));return waiting.length?`<div class="dashboard-waiting">${waiting.slice(0,3).map(d=>`<a href="#deal/${d.id}"><strong>${esc(campaignById(d.campaignId).name)}</strong><small>${role==='advertiser'?esc(person(d.personId).name):esc(campaignById(d.campaignId).brand||'Рекламодатель')} · ${d.status==='negotiation'?esc(dealStatus(d)):role==='advertiser'?'Ждем блогера':'Ждем рекламодателя'}</small></a>`).join('')}</div>${waiting.length>3?link('Все сотрудничества →',role==='advertiser'?'campaigns':'projects'):''}`:'<p class="dashboard-quiet">Нет ожидающих ответов.</p>'}
-function publicationAgenda(ds){const entries=ds.filter(d=>d.status==='active').flatMap(d=>d.placements.filter(p=>!p.publication).map(p=>({d,p,date:currentTerms(d).date}))).sort((a,b)=>a.date.localeCompare(b.date));return entries.length?`<div class="publication-agenda">${entries.slice(0,5).map(({d,p,date:day})=>`<a href="#deal/${d.id}/placement/${p.id}" class="agenda-entry"><time datetime="${day}"><strong>${new Date(day+'T12:00:00').getDate()}</strong><span>${new Date(day+'T12:00:00').toLocaleDateString('ru-RU',{month:'short'})}</span></time><span class="agenda-copy"><strong>${esc(campaignById(d.campaignId).name)}</strong><small>${esc(role==='advertiser'?person(d.personId).name:campaignById(d.campaignId).brand||'Рекламодатель')} · ${esc(currentTerms(d).format)} · Размещение ${p.number}</small></span>${day<today()?badge('Дата прошла','amber'):badge(day===today()?'Сегодня':date(day))}${icon('arrow')}</a>`).join('')}</div><p class="muted agenda-note">Плановые даты из согласованных условий. При переносе нужно обновить договоренность.</p>`:'<p class="dashboard-quiet">Нет публикаций, ожидающих выхода.</p>'}
+function publicationAgenda(ds){const entries=ds.filter(d=>d.status==='active').flatMap(d=>d.placements.filter(p=>!p.publication).map(p=>({d,p,date:p.plannedDate||currentTerms(d).date}))).sort((a,b)=>a.date.localeCompare(b.date));return entries.length?`<div class="publication-agenda">${entries.slice(0,5).map(({d,p,date:day})=>`<a href="#deal/${d.id}/placement/${p.id}" class="agenda-entry"><time datetime="${day}"><strong>${new Date(day+'T12:00:00').getDate()}</strong><span>${new Date(day+'T12:00:00').toLocaleDateString('ru-RU',{month:'short'})}</span></time><span class="agenda-copy"><strong>${esc(campaignById(d.campaignId).name)}</strong><small>${esc(role==='advertiser'?person(d.personId).name:campaignById(d.campaignId).brand||'Рекламодатель')} · ${esc(currentTerms(d).format)} · Размещение ${p.number}</small></span>${day<today()?badge('Дата прошла','amber'):badge(day===today()?'Сегодня':date(day))}${icon('arrow')}</a>`).join('')}</div><p class="muted agenda-note">Плановые даты из согласованных условий. При переносе нужно обновить договоренность.</p>`:'<p class="dashboard-quiet">Нет публикаций, ожидающих выхода.</p>'}
 
-function campaignRows(){
- if(!state.campaigns.length)return empty('Пока нет кампаний','Создайте кампанию, чтобы пригласить блогеров или опубликовать заявку.');
- return `<div class="panel">${state.campaigns.map(c=>{
-  const ds=campaignDeals(c).filter(participating);
-  const pending=c.request.applications.filter(a=>a.status==='pending').length;
-  const status={active:'В работе',completed:'Завершена',cancelled:'Отменена'}[c.status];
-  return `<a class="row campaign-row" href="#campaign/${c.id}"><div class="grow">
-   <h3>${esc(c.name)}</h3><small>${date(c.start)} — ${date(c.end)} · ${money(c.budget)}</small></div>
-   ${pending?badge('Новых откликов: '+pending,'purple'):''}
-   ${ds.some(d=>d.status==='active')?badge('Сотрудничеств в работе: '+ds.filter(d=>d.status==='active').length):''}
-   ${badge(status,c.status==='completed'?'green':'')}</a>`;
- }).join('')}</div>`;
+function campaignsView(current=''){
+ const campaigns=state.campaigns.filter(canManageCampaign);
+ const active=campaigns.filter(c=>c.status==='active');
+ const archived=campaigns.filter(c=>c.status!=='active');
+ const withReplies=active.filter(c=>c.request.applications.some(a=>a.status==='pending'));
+ const completed=current==='archive',shown=completed?archived:active;
+ const tabs=`<nav class="workspace-filters" aria-label="Статус кампании">
+  <a href="#campaigns"${completed?'':' aria-current="page"'}>В работе <span>${active.length}</span></a>
+  <a href="#campaigns/archive"${completed?' aria-current="page"':''}>Архив <span>${archived.length}</span></a>
+ </nav>`;
+ const replySignal=withReplies.length?`<p class="campaign-reply-signal">Кампаний с новыми откликами · ${withReplies.length}</p>`:'';
+ return head('Мои кампании','',link('Создать кампанию','create','button primary'))+
+  `<div class="campaign-list-toolbar">${tabs}${completed?'':replySignal}</div>`+
+  (shown.length?`<div class="campaign-register">${shown.map(c=>{
+   const deals=campaignDeals(c);
+   const working=deals.filter(d=>d.status==='active').length;
+   const pending=c.request.applications.filter(a=>a.status==='pending').length;
+   const path='campaign/'+c.id;
+   const label=c.status==='cancelled'?'Отменена':c.status==='completed'?'Завершена':working?'Сотрудничеств в работе · '+working:'Подбор авторов';
+   return `<article class="campaign-entry">
+    <div class="campaign-identity"><span class="campaign-glyph" aria-hidden="true">${icon('campaigns')}</span><div>
+     <h2>${link(esc(c.name),path,'campaign-entry-link')}</h2><p>${esc(c.brand||state.company.name)} · ${shortHomeDate(c.start)} — ${shortHomeDate(c.end)}</p>
+    </div></div>
+    <div class="campaign-entry-status">${pending&&!completed?link('Отклики · '+pending,path+'/recruitment','campaign-reply-label'):`<span>${label}</span>`}</div>
+    <div class="campaign-entry-budget"><span>Бюджет</span><strong>${money(c.budget)}</strong></div>
+    <span class="workspace-row-arrow" aria-hidden="true">${icon('arrow')}</span>
+   </article>`;
+  }).join('')}</div>`:
+  empty(completed?'Архив пуст':'Пока нет кампаний',completed?'Завершённые и отменённые кампании появятся здесь.':'Создайте кампанию, чтобы пригласить блогеров или открыть набор.'));
 }
 function campaignForm(){
  const menu=[
@@ -363,7 +457,7 @@ function briefView(c){
 }
 function requestStatus(c){return {draft:'Не опубликована',open:'Набор открыт',closed:c.request.reason==='quota'?'Все места заняты':'Набор закрыт'}[c.request.status]}
 function campaignView(c,tab='overview',applicationId=''){
- if(!c)return missing();
+ if(!canManageCampaign(c))return missing();
  const ds=campaignDeals(c),active=ds.filter(participating);
  const placements=active.flatMap(d=>d.placements.map(p=>({d,p})));
  const committed=active.filter(d=>d.status!=='negotiation').reduce((n,d)=>n+currentTerms(d).price,0);
@@ -373,8 +467,8 @@ function campaignView(c,tab='overview',applicationId=''){
  if(tab==='placements')tab='results';
  const status={active:'В работе',completed:'Завершена',cancelled:'Отменена'}[c.status];
  const tabs=[['overview','Сводка'],['recruitment','Подбор авторов'],['collaborations','Сотрудничества'],['results','Результаты']];
- const nav=`<nav class="tabs campaign-tabs" aria-label="Разделы кампании">${tabs.map(([id,label])=>
-  `<a href="#${path}/${id}" class="tab${tab===id?' active':''}"${tab===id?' aria-current="page"':''}>${label}</a>`
+ const nav=`<nav class="workspace-filters campaign-tabs" aria-label="Разделы кампании">${tabs.map(([id,label])=>
+  `<a href="#${path}/${id}"${tab===id?' aria-current="page"':''}>${label}</a>`
  ).join('')}</nav>`;
  const top=link('← Мои кампании','campaigns','crumb')+head(c.name,date(c.start)+' — '+date(c.end),badge(status,c.status==='completed'?'green':''))+nav;
  if(tab==='recruitment')return top+campaignRecruitment(c,ds,applicationId);
@@ -386,11 +480,23 @@ function campaignView(c,tab='overview',applicationId=''){
   return top+finish+dealRows(ds);
  }
  if(tab==='results')return top+campaignResults(placements);
- return top+facts([['Общий бюджет',money(c.budget)],['Согласовано с авторами',money(committed)],['Оплату подтвердили',money(paid)]])+
+ const pending=c.request.applications.filter(a=>a.status==='pending').length;
+ const dealIds=new Set(ds.map(d=>d.id));
+ const next=tasks().sort(homeTaskOrder).find(t=>dealIds.has(t.dealId)||t.path.startsWith(path+'/'));
+ const budget=facts([['Общий бюджет',money(c.budget)],['Согласовано с авторами',money(committed)],['Оплату подтвердили',money(paid)]]);
+ const recruitment=section('Набор авторов',`<p>${requestStatus(c)} · Занято ${reserved(c)} из ${c.request.target}</p>`,
+  link(pending?'Отклики · '+pending:'Подбор авторов',path+'/recruitment','button'));
+ const upcoming=next?`<section class="campaign-next-step">
+  <span class="home-warm-label">Следующий шаг</span>
+  <h2>${link(esc(next.text),next.path)}</h2>
+  ${homeTaskTiming(next)}
+ </section>`:'';
+ return top+budget+
   (committed>c.budget?'<div class="note">Согласованные расходы превышают бюджет кампании.</div>':'')+
-  section('Набор авторов',`<p>${requestStatus(c)} · Занято ${reserved(c)}/${c.request.target}</p>`,
-   link('К подбору авторов',path+'/recruitment','button'))+
-  section('Бриф кампании',briefView(c))+
+  `<div class="campaign-overview-grid">
+   ${section('Бриф кампании',briefView(c))}
+   <div class="campaign-overview-side">${upcoming}${recruitment}</div>
+  </div>`+
   (!closed&&!active.length?section('Управление кампанией',button('Отменить кампанию','cancel-campaign',c.id)):'');
 }
 function campaignRecruitment(c,deals,applicationId){
@@ -459,11 +565,15 @@ function campaignResults(placements){
     <td data-label="Статус">${badge(placementStatus(p,d))}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
+const demoCataloguePortraits=new Map([[1,0],[2,1],[5,3],[9,4]]);
 function profileCard(p,context,origin,matches=creatorChannels(p)){
  const channel=matches[0],advertiser=role==='advertiser',saved=savedAuthorIds().includes(p.id),path=profilePath(p.id,context,origin,channel.platform);
  const [audience,...locations]=audienceParts(channel.audience);
  const added=matches.length-2;
- return `<article class="creator creator-compact"><div class="creator-heading">${avatar(p)}<div class="creator-identity"><h3>${link(esc(p.name),path)}</h3>
+ const portrait=demoCataloguePortraits.get(p.id);
+ const catalogueAvatar=p.avatarMediaId||portrait===undefined?avatar(p):
+  `<span class="avatar" aria-hidden="true">${creatorPhoto(portrait)}</span>`;
+ return `<article class="creator creator-compact"><div class="creator-heading">${catalogueAvatar}<div class="creator-identity"><h3>${link(esc(p.name),path)}</h3>
  <div class="creator-tags">${matches.slice(0,2).map(item=>`<span class="creator-platform-tag">${esc(item.platform)}</span>`).join('')}${added>0?`<span title="${esc(matches.slice(2).map(item=>item.platform).join(', '))}">+${added}</span>`:''}<span>${esc(p.topic)}</span></div></div>
  <button type="button" class="bookmark-button ${saved?'is-saved':''}" data-action="save-person" data-id="${p.id}" aria-label="${saved?'Убрать из сохраненных':'Сохранить блогера'}: ${esc(p.name)}" aria-pressed="${saved}">${icon('saved')}</button></div>
  <div class="creator-audience"><span>${matches.length>1?'Аудитория · '+esc(channel.platform):'Аудитория'}</span>${audience?`<p>${esc(audience)}</p>`:''}${locations.length?`<p class="creator-geography">${esc(locations.join(' · '))}</p>`:''}</div><div class="stats"><div><strong>${channelMetricDisplay(channel.followers)}</strong><small>подписчиков</small></div><div><strong>${channelMetricDisplay(channel.views)}</strong><small>средние просмотры</small></div></div>
@@ -702,11 +812,14 @@ const profileEditLink=path=>link(icon('edit')+'Редактировать про
 const addPublication=(action,tile=false)=>`<button type="button" class="${tile?'work-add-tile':'profile-add-link'}" data-action="${action}"
  aria-label="Добавить публикацию">${icon('plus')}${tile?'<span>Новая публикация</span>':'<span>Добавить</span>'}</button>`;
 function profileHero(account,description,tags,own,actions){
- const handle=profileHandle(account);
- return `<section class="profile-hero">
+ const handle=profileHandle(account),creator=own&&role==='blogger';
+ const portrait=creator&&account.id===7&&!account.avatarMediaId
+  ? '<span class="avatar" aria-hidden="true"><img src="assets/article-author.webp" alt="" width="34" height="34"></span>'
+  : avatar(account);
+ return `<section class="profile-hero${creator?' own-creator-profile':''}">
   <div class="profile-banner" aria-hidden="true"></div>
   <div class="profile-identity">
-   <div class="profile-portrait">${avatar(account)}
+   <div class="profile-portrait">${portrait}
    </div>
    <div class="profile-identity-copy">
     <div class="profile-name"><h1>${esc(account.name)}</h1>${handle?`<span>@${esc(handle)}</span>`:''}</div>
@@ -742,7 +855,7 @@ function creatorChannelOverview(channels,current,pathFor){
   [current.price==null?'Стоимость':'Цена от',current.price==null?'По запросу':money(current.price)]]);
  return `<section class="profile-channels" aria-label="Площадки блогера">
   <div class="profile-channel-header">
-   <nav aria-label="Площадки">${channels.map((channel,index)=>`<a href="#${pathFor(channel.platform)}"${channel===current?' aria-current="page"':''}>
+   <nav class="workspace-filters" aria-label="Площадки">${channels.map((channel,index)=>`<a href="#${pathFor(channel.platform)}"${channel===current?' aria-current="page"':''}>
     ${esc(channel.platform)}${index===0&&channels.length>1?' <small>Основная</small>':''}</a>`).join('')}</nav>
    ${external(current.url,'Канал')}
   </div>${metrics}
@@ -976,24 +1089,43 @@ function requestPay(c){
  return priceMin===priceMax?money(priceMin):money(priceMin).replace(/ ₽$/,'')+'–'+money(priceMax);
 }
 function requestEntry(c){
- const format=[c.brand,c.brief.platform,c.brief.format].filter(Boolean).join(' · ');
- return `<a class="request-card" href="#requests/${c.id}">
+ const participation=role==='blogger'?requestParticipation(c):null;
+ const d=participation?.deal;
+ const approval=d?.status==='negotiation'?currentTerms(d).approved:null;
+ const status=approval?(approval.blogger?'Ждём ответа бренда':'Условия на согласовании'):participation?.label;
+ return `<a class="request-card workspace-request-card" href="#requests/${esc(c.id)}">
   <div class="request-card-main">
    <h2>${esc(c.name)}</h2>
-   <p class="request-card-meta">${esc(format)}</p>
+   <p class="request-card-brand">${esc(c.brand||'Рекламодатель')}</p>
    <p class="request-card-task">${esc(c.product)}</p>
-   <p class="request-card-meta">${shortHomeDate(c.start)} — ${shortHomeDate(c.end)}</p>
+   <div class="open-project-tags">${[c.brief.platform,c.brief.format].filter(Boolean).map(tag=>`<span>${esc(tag)}</span>`).join('')}</div>
   </div>
   <div class="request-card-side"><div class="request-card-price">
    <strong>${requestPay(c)}</strong><span>Одному автору</span>
-  </div></div>
+  </div><span class="request-card-meta">${shortHomeDate(c.start)} — ${shortHomeDate(c.end)}</span>
+  ${status?`<span class="request-participation-status">${esc(status)}</span>`:''}</div>
+  <span class="workspace-row-arrow" aria-hidden="true">${icon('arrow')}</span>
  </a>`;
 }
-function requestList(){
+function requestList(query=''){
+ if(query)sessionStorage.setItem('bloggo-open-projects-filter',query);
+ else sessionStorage.removeItem('bloggo-open-projects-filter');
+ const values=new URLSearchParams(query),platform=values.get('platform')||'',format=values.get('format')||'';
+ const fee=values.get('fee')||'',deadline=values.get('deadline')||'';
  const open=state.campaigns.filter(c=>c.request.status==='open').reverse();
- return head('Заявки рекламодателей')+
-  (open.length?`<div class="request-list">${open.map(requestEntry).join('')}</div>`:
-   empty('Открытых заявок пока нет','Здесь появятся кампании, которые набирают авторов.'));
+ const matching=open.filter(c=>(!platform||c.brief.platform===platform)&&(!format||c.brief.format===format)&&
+  (!fee||c.brief.priceMax>=Number(fee))&&(!deadline||c.end<=deadline));
+ const controls=role==='blogger'&&open.length?`<form class="open-project-filters" id="open-project-filters">
+  ${select('Площадка','platform',[['','Все площадки'],...new Set(open.map(c=>c.brief.platform))],platform)}
+  ${select('Формат','format',[['','Все форматы'],...new Set(open.map(c=>c.brief.format))],format)}
+  ${field('Гонорар от, ₽','fee',fee,'number','min="0"')}
+  ${field('Окончание кампании до','deadline',deadline,'date')}
+  <div class="actions"><button type="submit" class="button primary">Применить</button>${query?link('Сбросить','requests'):''}</div>
+ </form>`:'';
+ return head('Открытые проекты')+controls+
+  (matching.length?`<div class="request-list">${matching.map(requestEntry).join('')}</div>`:
+   open.length?empty('Подходящих проектов нет','Попробуйте изменить фильтры.'):
+   empty('Открытых проектов пока нет','Здесь появятся кампании, которые набирают авторов.'));
 }
 function requestView(c,mine=false){
  if(!c||c.request.status==='draft')return missing();
@@ -1001,16 +1133,17 @@ function requestView(c,mine=false){
  const advertiser=role==='advertiser';
  const participation=advertiser?null:requestParticipation(c);
  if(mine&&!advertiser&&(open||participation.application))return requestResponse(c,participation);
- const action=advertiser?link('Управлять набором','campaign/'+c.id+'/recruitment','button'):
+ const action=advertiser?(canManageCampaign(c)?link('Управлять набором','campaign/'+c.id+'/recruitment','button'):''):
   participation.deal?link(participation.deal.status==='negotiation'?'К условиям':'К сотрудничеству','deal/'+participation.deal.id,'button primary'):
    participation.application?link('К моему отклику',path+'/mine','button primary'):
     open?link('Откликнуться',path+'/mine','button primary'):'';
- const back=link('← Заявки','requests','crumb');
+ const filter=sessionStorage.getItem('bloggo-open-projects-filter');
+ const back=link('← Открытые проекты',filter?'requests/filter/'+filter:'requests','crumb');
  if(!open)return back+head('Набор закрыт','',action);
  return back+head(c.name,esc(c.brand||'Рекламодатель'),action)+
   `<div class="actions request-detail-status">${badge(requestStatus(c),open?'green':'')}</div>`+
   facts([['Одному автору',requestPay(c)],['Площадка и формат',esc(c.brief.platform+' · '+c.brief.format)],
-   ['Период кампании',date(c.start)+' — '+date(c.end)],['Размещений на автора',esc(c.brief.qty)],['Нужно авторов',c.request.target]])+
+   ['Период кампании',`<span class="date-range"><time datetime="${esc(c.start)}">${shortHomeDate(c.start)}</time> – <time datetime="${esc(c.end)}">${shortHomeDate(c.end)}</time></span>`],['Размещений на автора',esc(c.brief.qty)],['Нужно авторов',c.request.target]])+
   section('Бриф',briefDetails(c));
 }
 function requestResponse(c,{application:a,deal,label}){
@@ -1025,7 +1158,7 @@ function requestResponse(c,{application:a,deal,label}){
   field('Предлагаемая стоимость за весь объём, ₽','price',channelPriceFor(person(personId),c.brief.platform)??c.brief.priceMin,'number','min="1" required')+
   field('Предлагаемая дата публикации','date',c.start,'date',`min="${c.start}" max="${c.end}" required`)+
   area('Что входит в стоимость','scope',c.brief.deliverables)+submit('Отправить отклик'));
- return link('← Отклики и условия','projects/negotiation','crumb')+
+ return link('← Отклики и приглашения','projects/negotiation','crumb')+
   head(a?'Мой отклик':'Отклик на заявку',esc(c.name+' · '+(c.brand||'Рекламодатель')),open?link('Посмотреть заявку','requests/'+c.id,'button'):'')+
   (stateLabel?`<div class="actions">${stateLabel}</div>`:'')+`<div class="section request-response">${response}</div>`+
   (!open&&a?`<details class="section"><summary>Бриф заявки</summary>${briefView(c)}</details>`:'');
@@ -1038,7 +1171,7 @@ function creatorApplications(records){
    <small>${esc(c.brand||'Рекламодатель')} · ${money(a.price)} · ${date(a.date)}</small></div>
    ${badge(label||'Отклик отправлен')}</div>`).join('')}</div>`;
  return section('Мои отклики',pending.length?list(pending):'<p class="muted">Нет откликов на рассмотрении.</p>',
-  link('Посмотреть заявки','requests','button'))+
+  link('Найти проекты','requests','button'))+
   (history.length?`<details class="section recruitment-history"><summary>История откликов (${history.length})</summary>${list(history)}</details>`:'');
 }
 function termsFields(t,c,d=null){return `<h3>Материал</h3><div class="form-grid">${select('Площадка','platform',cataloguePlatforms,t.platform)}${select('Формат','format',['Видео','Пост','Истории'],t.format)}</div><div class="form-grid video-fields">${select('Ориентация видео','orientation',[['','Не указана'],['vertical','Вертикальное 9:16'],['horizontal','Горизонтальное 16:9'],['square','Квадратное 1:1']],t.orientation||'')}${field('Длительность видео, сек.','duration',t.duration||'','number','min="1" max="3600"')}</div>${field('Количество размещений','qty',t.qty,'number','min="1" max="10" required')}${area('Состав работ','scope',t.scope)}${area('Референсы: по одной ссылке на строку','refs',Array.isArray(t.refs)?t.refs.join('\n'):t.refs||'','')}<h3>Сроки и согласование</h3><label class="check"><input name="script" type="checkbox" ${t.script?'checked':''}>Согласовать сценарий перед готовым материалом</label><div class="form-grid">${field('Сценарий до','scriptDue',t.scriptDue||'','date')}${field('Готовый материал до','finalDue',t.finalDue||'','date')}</div><div class="form-grid">${field('Ответ рекламодателя до','reviewDue',t.reviewDue||'','date')}${field('Публикация','date',t.date,'date',`min="${c.start}" max="${c.end}" required`)}</div><h3>Оплата</h3><div class="form-grid">${field('Стоимость сотрудничества, ₽','price',t.price,'number','min="1" required')}${field('Оплатить до','paymentDue',t.paymentDue||'','date')}</div>${select('Порядок оплаты','paymentMode',[['manual','По условиям'],['prepay','Предоплата'],['postpay','После публикации']],t.paymentMode||'manual')}${area('Порядок и срок оплаты','payment',t.payment)}<h3>Статистика</h3>${field('Через сколько дней после публикации','statsDays',t.statsDays,'number','min="1" max="90" required')}${d&&d.placements.length?placementPlanFields(t,c,d):''}`}
@@ -1059,16 +1192,20 @@ function inviteView(c,p){
 }
 function dealList(ds){
  const ts=tasks(),waiting=waitingItems(),advertiser=role==='advertiser';
- return `<div class="panel">${ds.map(d=>{
+ return `<div class="collaboration-list">${ds.map(d=>{
   const campaign=campaignById(d.campaignId),terms=currentTerms(d),path='deal/'+d.id;
   const task=ts.find(t=>t.dealId===d.id);
   const wait=!task?waiting.find(item=>item.dealId===d.id):null;
-  const status=dealStatus(d),label=esc(advertiser?person(d.personId).name:campaign.name);
-  return `<div class="row"><div class="grow"><h3>${task&&task.path!==path?link(label,path):label}</h3>
-   <small>${advertiser?'':esc(campaign.brand||'Рекламодатель')+' · '}${money(terms.price)} · ${date(terms.date)}</small>
-   <div class="deal-description-status">${badge(status,d.status==='completed'?'green':'')}
-    ${wait&&wait.text!==status?`<span>${esc(wait.text)}</span>`:''}</div></div>
-   ${link(task?esc(task.text):d.status==='negotiation'?'Открыть условия':'Открыть сотрудничество',task?.path||path,task?'button primary':'button')}</div>`;
+  const status=dealStatus(d),label=advertiser?person(d.personId).name:campaign.name;
+  return `<article class="collaboration-entry">
+   <div class="collaboration-entry-copy"><h3>${link(esc(label),path,'collaboration-entry-link')}</h3>
+    <p>${esc(advertiser?campaign.name:campaign.brand||'Рекламодатель')} · ${esc(terms.format)}</p>
+   </div>
+   <div class="collaboration-entry-status">${badge(status,d.status==='completed'?'green':'')}
+    ${task?link(esc(task.text),task.path,'collaboration-next-link'):wait&&wait.text!==status?`<span>${esc(wait.text)}</span>`:''}</div>
+   <div class="collaboration-entry-price"><strong>${money(terms.price)}</strong><span>${shortHomeDate(terms.date)}</span></div>
+   <span class="workspace-row-arrow" aria-hidden="true">${icon('arrow')}</span>
+  </article>`;
  }).join('')}</div>`;
 }
 function dealRows(ds){
@@ -1087,9 +1224,9 @@ function creatorWorkspace(filter){
  const waiting=negotiation.length||applications.some(row=>row.application.status==='pending');
  const defaultTab=!active.length&&waiting?'negotiation':'active';
  const selected=['active','negotiation','completed'].includes(filter)?filter:defaultTab;
- const groups=[['active','В работе',active.length],['negotiation','Отклики и условия',incoming],['completed','История',history.length]];
- const tabs=`<nav class="tabs project-tabs" aria-label="Разделы сотрудничеств">${groups.map(([id,label,count])=>
-  `<a href="#projects/${id}" class="tab${id===selected?' active':''}"${id===selected?' aria-current="page"':''}>${label}${count?' ('+count+')':''}</a>`
+ const groups=[['active','В работе',active.length],['negotiation','Отклики и приглашения',incoming],['completed','История',history.length]];
+ const tabs=`<nav class="workspace-filters project-tabs" aria-label="Разделы сотрудничеств">${groups.map(([id,label,count])=>
+  `<a href="#projects/${id}"${id===selected?' aria-current="page"':''}>${label}${count?' ('+count+')':''}</a>`
  ).join('')}</nav>`;
  const header=head('Мои сотрудничества','',link('Все задачи','tasks','button'))+tabs;
  if(selected==='negotiation')return header+
@@ -1138,8 +1275,7 @@ function dealView(d,view='',pid=''){
  const workLabel=negotiating?'К условиям':'К сотрудничеству';
  const workspace=advertiser?'campaign/'+c.id+(negotiating?'/recruitment':'/collaborations'):
   'projects/'+(d.status==='active'?'active':d.status==='negotiation'?'negotiation':'completed');
- const nav=view==='chat'?link('← Сообщения','messages','crumb'):
-  view?link('← '+workLabel,path,'crumb'):
+ const nav=view?link('← '+workLabel,path,'crumb'):
   link(advertiser?(negotiating?'← К подбору авторов':'← Сотрудничества кампании'):'← Мои сотрудничества',workspace,'crumb');
  if(view==='review')return nav+head(c.name,esc(advertiser?person(d.personId).name:c.brand||'Рекламодатель'))+dealReviewView(d);
  const placementOpen=view==='placement';
@@ -1152,7 +1288,7 @@ function dealView(d,view='',pid=''){
   const canFinish=advertiser&&readyToComplete(d);
   const action=canFinish?button('Завершить сотрудничество','complete-deal',d.id,'primary'):
    task&&!task.placementId&&task.path!==path?link(esc(task.text),task.path,'button primary'):'';
-  const next=action?`<div class="deal-next-action">${action}</div>`:'';
+  const next=action?`<section class="deal-next-action"><span class="home-warm-label">Следующий шаг</span>${action}</section>`:'';
   const placements=section('Размещения',`<div class="panel">${d.placements.map(item=>{
    const nextHere=task?.placementId===item.id,status=placementStatus(item,d);
    const mainLink=nextHere?link(esc(task.text),task.path,'button primary'):
@@ -1166,10 +1302,16 @@ function dealView(d,view='',pid=''){
    section('Отзыв',link(d.review?'Открыть отзыв':'Оставить отзыв',path+'/review','button')):'';
   const payment=section('Оплата',`<p>${paymentLabel(d)}</p>`,paymentLink);
   const terms=termsView(d);
-  content=d.placements.length?next+(d.pendingTerms?terms+placements:placements+terms)+payment+review:terms;
+  content=d.placements.length?next+`<div class="deal-summary-columns">
+   <div class="deal-summary-stages">${d.pendingTerms?terms+placements:placements+terms}</div>
+   <div class="deal-summary-side">${payment}${review}</div>
+  </div>`:terms;
  }
  const counterpart=advertiser?person(d.personId).name:c.brand||'Рекламодатель';
- if(view==='chat')return nav+head(counterpart,esc(c.name),link(workLabel,path,'button'))+chatView(d);
+ if(view==='chat'){
+  const thread=head(counterpart,esc(c.name),link(workLabel,path,'button'))+chatView(d);
+  return workspaceMessages(d.id,thread);
+ }
  const unread=conversationRows().find(conversation=>conversation.id===d.id)?.unread||0;
  const actions=badge(dealStatus(d),d.status==='completed'?'green':'purple')+
   link('Переписка'+(unread?' ('+unread+')':''),path+'/chat','button')+
@@ -1178,7 +1320,7 @@ function dealView(d,view='',pid=''){
  const waitingForDecision=d.issues?.some(issue=>issue.status==='open')||d.cancelRequest?.status==='pending';
  return nav+head(c.name,esc(counterpart),actions)+
   `<div class="deal-workspace${p?' has-progress':''}">
-   <div class="deal-work-main">${waitingForDecision?problems:''}${content}${!view?`<details class="section"><summary>История сотрудничества</summary>
+   <div class="deal-work-main">${waitingForDecision?problems:''}${content}${!view?publicationControl(d):''}${!view?`<details class="section"><summary>История сотрудничества</summary>
    ${d.history.map(h=>`<p><small>${stamp(h.at)}</small> · ${esc(h.text)}</p>`).join('')}</details>`:''}${waitingForDecision?'':problems}</div>
    ${dealProgress(d,p)}</div>`;
 }
@@ -1237,28 +1379,53 @@ function dealProblems(d){
  </section>`;
 }
 
-function notifications(){const es=state.events.filter(e=>e.target===role&&(role==='advertiser'||e.personId===personId));return head('Уведомления','',button('Отметить прочитанными','read-events'))+(es.length?`<div class="panel">${es.map(e=>`<div class="row"><div class="grow"><h3>${link(esc(e.text),e.path)}</h3><small>${stamp(e.at)}</small></div>${!e.read?badge('Новое','purple'):''}</div>`).join('')}</div>`:empty('Уведомлений пока нет','Здесь появятся отклики, изменения условий и материалы.'))}
-function help(){return head('Помощь')+`<div class="reading"><h2>Как устроена работа</h2><p><strong>Кампания</strong> — общая рекламная задача, бюджет и подбор блогеров.</p><p><strong>Сотрудничество</strong> — работа с одним блогером: условия, материалы, публикации и оплата.</p><p><strong>Размещение</strong> — отдельная публикация со своими материалами и статистикой.</p><h2>Как начать</h2><p>${role==='advertiser'?'Создайте кампанию и откройте «Подбор авторов». Опубликуйте заявку или добавьте авторов из каталога. Отправьте условия выбранному блогеру.':'Найдите заявку и отправьте отклик. Следите за ответом в разделе «Мои сотрудничества», на вкладке «Отклики и условия». Там же появятся приглашения.'}</p><h2>Как проходит сотрудничество</h2><p>Согласуйте условия и материалы. После публикации добавьте ссылку и статистику. Оплата проходит напрямую: рекламодатель отмечает отправку, блогер подтверждает получение.</p><h2>Если возникла проблема</h2><p>Откройте сотрудничество и выберите «Сообщить о проблеме». Изменение условий и отмена требуют согласия второй стороны.</p></div>`}
+function notifications(mode=''){
+ const all=state.events.filter(canSeeEvent),unread=all.filter(event=>!event.read);
+ const filtered=mode==='unread',events=filtered?unread:all;
+ const tabs=`<nav class="workspace-filters" aria-label="Фильтр уведомлений">
+  <a href="#notifications"${filtered?'':' aria-current="page"'}>Все</a>
+  <a href="#notifications/unread"${filtered?' aria-current="page"':''}>Непрочитанные${unread.length?` <span>${unread.length}</span>`:''}</a>
+ </nav>`;
+ return head('Уведомления','',unread.length?button('Отметить прочитанными','read-events','','button'):'')+tabs+
+  (events.length?`<div class="notification-list">${events.map(e=>`<a class="notification-entry${e.read?'':' is-unread'}" href="#${esc(e.path)}">
+   <span class="notification-entry-symbol" aria-hidden="true">${icon('bell')}</span>
+   <div><h2>${esc(e.text)}</h2><p>${stamp(e.at)}</p></div>
+   ${e.read?'':`<span class="notification-entry-dot" aria-label="Новое"></span>`}
+   <span class="workspace-row-arrow" aria-hidden="true">${icon('arrow')}</span>
+  </a>`).join('')}</div>`:
+  empty(filtered?'Непрочитанных уведомлений нет':'Уведомлений пока нет',filtered?'':'Здесь появятся отклики, изменения условий и материалы.'));
+}
+function help(){return head('Помощь')+`<div class="reading"><h2>Как устроена работа</h2><p><strong>Кампания</strong> — общая рекламная задача, бюджет и подбор блогеров.</p><p><strong>Сотрудничество</strong> — работа с одним блогером: условия, материалы, публикации и оплата.</p><p><strong>Размещение</strong> — отдельная публикация со своими материалами и статистикой.</p><h2>Как начать</h2><p>${role==='advertiser'?'Создайте кампанию и откройте «Подбор авторов». Опубликуйте заявку или добавьте авторов из каталога. Отправьте условия выбранному блогеру.':'Найдите заявку и отправьте отклик. Следите за ответом в разделе «Мои сотрудничества», на вкладке «Отклики и приглашения». Там же появятся приглашения.'}</p><h2>Как проходит сотрудничество</h2><p>Согласуйте условия и материалы. После публикации добавьте ссылку и статистику. Оплата проходит напрямую: рекламодатель отмечает отправку, блогер подтверждает получение.</p><h2>Если возникла проблема</h2><p>Откройте сотрудничество и выберите «Сообщить о проблеме». Изменение условий и отмена требуют согласия второй стороны.</p></div>`}
 
 function missing(){return head('Страница недоступна')+link('Вернуться на главную','overview')}
 
 function applyAgain(c,a){return `<details class="section"><summary>Изменить и отправить повторно</summary>${form('apply',c.id,area('Почему вам подходит задача','text',a.text)+field('Предлагаемая стоимость за весь объем, ₽','price',a.price,'number','min="1" required')+field('Предлагаемая дата публикации','date',a.date,'date',`min="${c.start}" max="${c.end}" required`)+area('Что входит в стоимость','scope',a.scope)+submit('Отправить отклик'))}</details>`}
-function messagesView(){
- const unreadOnly=route()[1]==='unread',all=conversationRows();
+function workspaceMessages(activeId='',content=''){
+ const unreadOnly=!activeId&&route()[1]==='unread',all=conversationRows();
  const unread=all.reduce((total,row)=>total+row.unread,0);
  const rows=unreadOnly?all.filter(row=>row.unread):all;
- const tabs=`<nav class="tabs inbox-filters" aria-label="Фильтр сообщений">
-  <a href="#messages" class="tab${unreadOnly?'':' active'}"${unreadOnly?'':' aria-current="page"'}>Все</a>
-  <a href="#messages/unread" class="tab${unreadOnly?' active':''}"${unreadOnly?' aria-current="page"':''}>Непрочитанные${unread?' ('+unread+')':''}</a>
+ const tabs=`<nav class="workspace-filters" aria-label="Фильтр сообщений">
+  <a href="#messages"${unreadOnly?'':' aria-current="page"'}>Все</a>
+  <a href="#messages/unread"${unreadOnly?' aria-current="page"':''}>Непрочитанные${unread?` <span>${unread}</span>`:''}</a>
  </nav>`;
- return head('Сообщения','',unread?button('Отметить все прочитанными','read-conversations'):'')+tabs+
-  `<div class="panel inbox-list">${rows.length?rows.map(row=>`<a class="inbox-row ${row.id==='team'?'inbox-pinned':''}" href="#${row.path}">
-   ${avatar({name:row.name})}<div class="inbox-copy"><div class="inbox-title"><strong>${esc(row.name)}</strong>
-   ${row.id==='team'?'<span class="pinned-label">Закреплено</span>':''}</div>
-   ${row.context?`<small>${esc(row.context)}</small>`:''}<p>${esc(row.preview)}</p></div>
-   <div class="inbox-meta"><time datetime="${esc(row.at)}">${stamp(row.at)}</time>
-   ${row.unread?`<span class="unread-dot" aria-label="Непрочитанных сообщений: ${row.unread}">${row.unread}</span>`:''}</div></a>`).join(''):
-   '<p class="inbox-empty">Непрочитанных сообщений нет.</p>'}</div>`;
+ const list=rows.map(row=>{
+  const selected=row.id===activeId;
+  const deal=dealById(row.id);
+  return `<a class="conversation-item${row.unread?' conversation-unread':''}" href="#${esc(row.path)}"${selected?' aria-current="page"':''}>
+   ${avatar(deal&&role==='advertiser'?person(deal.personId):{name:row.name})}
+   <div class="conversation-copy">
+    <div><strong>${esc(row.name)}</strong><time datetime="${esc(row.at)}">${stamp(row.at)}</time></div>
+    <div><span>${esc(row.context||'Закреплённый диалог')}</span>${row.unread?`<span class="conversation-count" aria-label="Непрочитанных сообщений: ${row.unread}">${row.unread}</span>`:''}</div>
+    <p>${esc(row.preview)}</p>
+   </div>
+  </a>`;
+ }).join('');
+ const shown=content||`<div class="conversation-empty"><span aria-hidden="true">${icon('messages')}</span><h2>Выберите диалог</h2><p>Здесь появится переписка по кампании.</p></div>`;
+ return head('Сообщения','',unread?button('Отметить все прочитанными','read-conversations','','button'):'')+
+  `<div class="messages-workspace${activeId?' conversation-selected':''}">
+   <div class="conversation-list">${tabs}<div class="conversation-items">${list||'<p class="conversation-no-unread">Непрочитанных сообщений нет.</p>'}</div></div>
+   <div class="conversation-detail">${activeId?link('← Все сообщения','messages','conversation-back'):''}${shown}</div>
+  </div>`;
 }
 
 function waitingView(){const rows=ownDeals().filter(d=>d.status==='negotiation'?currentTerms(d).approved[role]:d.status==='active'&&!tasks().some(t=>t.path.includes(d.id)));return rows.length?section('Ожидаете ответа',`<div class="panel">${rows.map(d=>`<div class="row"><div class="grow"><h3>${esc(campaignById(d.campaignId).name)}</h3><small>${d.status==='negotiation'?esc(dealStatus(d)):role==='advertiser'?'Ждем блогера':'Ждем рекламодателя'}</small></div>${link('Открыть →','deal/'+d.id)}</div>`).join('')}</div>`):''}
@@ -1280,7 +1447,8 @@ function companyProfile(edit=false){
    field('ИНН','inn',c.inn||'','text','inputmode="numeric" maxlength="12"')+
    field('ОГРН / ОГРНИП','ogrn',c.ogrn||'','text','inputmode="numeric" maxlength="15"')+
    `</div></details><div class="actions">${submit('Сохранить профиль')}</div>`)+companyWorksView(true);
- const active=state.campaigns.filter(c=>c.status==='active').length,completed=state.campaigns.filter(c=>c.status==='completed').length;
+ const campaigns=state.campaigns.filter(canManageCampaign);
+ const active=campaigns.filter(c=>c.status==='active').length,completed=campaigns.filter(c=>c.status==='completed').length;
  const contacts=[['Менеджер',esc(c.contact)],['Телефон менеджера',esc(c.phone||'Не указан')]];
  if(c.email)contacts.push(['Почта',`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`]);
  if(c.site)contacts.push(['Сайт',external(c.site,'Сайт компании')]);
@@ -1290,7 +1458,7 @@ function companyProfile(edit=false){
  ];
  return profileHero(c,c.description,c.industry?`<span>${esc(c.industry)}</span>`:'',true,profileEditLink('company-profile/edit'))+
   `<div class="profile-layout"><div class="profile-main">
-   ${facts([['Активные кампании',active],['Завершенные кампании',completed],['Сотрудничества с авторами',state.deals.filter(d=>d.status==='completed').length]])}
+   ${facts([['Активные кампании',active],['Завершенные кампании',completed],['Сотрудничества с авторами',ownDeals().filter(d=>d.status==='completed').length]])}
    ${companyWorksView()}
    ${link('Перейти к кампаниям','campaigns','button')}
   </div><aside class="profile-side" aria-label="Информация о компании">
@@ -1307,7 +1475,7 @@ function personalWorkSummary(){const ds=ownDeals().filter(d=>['active','complete
 function approvalIcon(approved){return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${approved?'<path d="m5 12 4 4L19 6"/>':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'}</svg>`}
 function placementPlanFields(t,c,d){return `<h3>Сроки отдельных размещений</h3>${d.placements.map((p,i)=>{const plan=t.placementPlans?.find(x=>x.id===p.id)||p;return `<fieldset><legend>Размещение ${p.number||i+1}</legend>${field('Публикация','plannedDate_'+p.id,plan.plannedDate||t.date,'date',`min="${c.start}" max="${c.end}" required`)}<div class="form-grid">${field('Сценарий до','scriptDue_'+p.id,plan.scriptDue||t.scriptDue||'','date')}${field('Материал до','finalDue_'+p.id,plan.finalDue||t.finalDue||'','date')}</div>${field('Ответ до','reviewDue_'+p.id,plan.reviewDue||t.reviewDue||'','date')}</fieldset>`}).join('')}`}
 
-function companyWorkSources(){return state.deals.filter(d=>!['cancelled','declined'].includes(d.status)&&currentTerms(d).format==='Видео').flatMap(d=>d.placements.filter(p=>p.publication?.status==='approved'&&latest(p.finalVersions)?.status==='approved').map(p=>({id:d.id+':'+p.id,title:campaignById(d.campaignId).name,author:person(d.personId).name,url:p.publication.url,repostUrl:''})));}
+function companyWorkSources(){return ownDeals().filter(d=>!['cancelled','declined'].includes(d.status)&&currentTerms(d).format==='Видео').flatMap(d=>d.placements.filter(p=>p.publication?.status==='approved'&&latest(p.finalVersions)?.status==='approved').map(p=>({id:d.id+':'+p.id,title:campaignById(d.campaignId).name,author:person(d.personId).name,url:p.publication.url,repostUrl:''})));}
 function companyWorkItems(){return state.company.works||[];}
 function companyWorkForm(){
  const sources=companyWorkSources();

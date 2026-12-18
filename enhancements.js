@@ -14,12 +14,12 @@ function applyTypography(root){
  }
 }
 const TEAM_MESSAGE_AT='2026-10-21T09:00:00.000Z';
-const TEAM_MESSAGE_TEXT='Привет! Обновили рабочий кабинет: задачи собраны на главной, а в условиях теперь можно указать формат видео и референсы. Если возникнет вопрос, напишите нам здесь.';
+const TEAM_MESSAGE_TEXT='Привет! На главной собрали истории кампаний. Текущие дела по проектам доступны в разделе «Задачи». Если возникнет вопрос, напишите нам здесь.';
 function messageAccount(){return role+':'+(role==='blogger'?personId:'company')}
 function conversationRows(){
  const read=state.messageRead?.[messageAccount()]||{};
  const lastTeamReply=(state.teamReplies?.[messageAccount()]||[]).at(-1);
- const team={id:'team',name:'Команда «БЛОГЕРЫ ТУТ»',context:'',preview:lastTeamReply?'Вы: '+lastTeamReply.text:TEAM_MESSAGE_TEXT,
+ const team={id:'team',name:'Команда Bloggo',context:'',preview:lastTeamReply?'Вы: '+lastTeamReply.text:TEAM_MESSAGE_TEXT,
   at:lastTeamReply?.at||TEAM_MESSAGE_AT,path:'team',incoming:1,unread:read.team>=TEAM_MESSAGE_AT?0:1};
  const conversations=ownDeals().flatMap(d=>{
   const messages=dealMessages(d),last=messages.at(-1),c=campaignById(d.campaignId);
@@ -32,7 +32,7 @@ function conversationRows(){
  return [team,...conversations];
 }
 function markConversationRead(id){if(!syncBeforeAction())return;const row=conversationRows().find(x=>x.id===id);if(!row?.unread)return;state.messageRead ||= {};state.messageRead[messageAccount()] ||= {};state.messageRead[messageAccount()][id]=now();save();}
-function teamView(){const replies=state.teamReplies?.[messageAccount()]||[];return head('Команда «БЛОГЕРЫ ТУТ»','Закрепленный диалог',link('Все сообщения','messages','button'))+`<div class="team-dialog"><div class="chat"><div class="chat-history"><div class="bubble"><strong>Команда «БЛОГЕРЫ ТУТ»</strong><img class="team-chat-image" src="assets/news-wallpaper.png" alt="" width="540" height="220"><p>${TEAM_MESSAGE_TEXT}</p><small>${stamp(TEAM_MESSAGE_AT)}</small></div>${replies.map(m=>`<div class="bubble mine"><strong>Вы</strong><p>${esc(m.text)}</p><small>${stamp(m.at)}</small></div>`).join('')}</div>${form('team-chat','',area('Сообщение','text','','required maxlength="2000"')+submit('Отправить'))}<p class="muted">Сообщения сохраняются в этом браузере.</p></div></div>`}
+function teamView(inInbox=false){const replies=state.teamReplies?.[messageAccount()]||[];return head('Команда Bloggo','Закрепленный диалог',inInbox?'':link('Все сообщения','messages','button'))+`<div class="team-dialog"><div class="chat"><div class="chat-history"><div class="bubble"><strong>Команда Bloggo</strong><img class="team-chat-image" src="assets/news-wallpaper.png" alt="" width="540" height="220"><p>${TEAM_MESSAGE_TEXT}</p><small>${stamp(TEAM_MESSAGE_AT)}</small></div>${replies.map(m=>`<div class="bubble mine"><strong>Вы</strong><p>${esc(m.text)}</p><small>${stamp(m.at)}</small></div>`).join('')}</div>${form('team-chat','',area('Сообщение','text','','required maxlength="2000"')+submit('Отправить'))}<p class="muted">Сообщения сохраняются в этом браузере.</p></div></div>`}
 
 let detailReturnFocus=null;
 document.addEventListener('click',e=>{

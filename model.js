@@ -38,6 +38,8 @@ let selected=[], filters={...catalogueFilterDefaults}, dirty=false, conflict=fal
 const person = id => state.people.find(p=>p.id===Number(id));
 const savedAuthorIds=()=>role==='advertiser'?state.saved:(state.savedByBlogger?.[personId]||[]);
 const campaignById = id => state.campaigns.find(c=>c.id===id);
+// The local advertiser manages its own campaigns and assigned demo campaigns.
+const canManageCampaign = c => role==='advertiser' && Boolean(c) && c.advertiserAccess!=='external';
 const dealById = id => state.deals.find(d=>d.id===id);
 const campaignDeals = c => state.deals.filter(d=>d.campaignId===c.id);
 const campaignApplicationPath=(c,a)=>'campaign/'+c.id+'/recruitment/'+a.id;
@@ -58,8 +60,16 @@ const participating = d => !['declined','cancelled'].includes(d.status);
 const reserved = c => campaignDeals(c).filter(participating).length;
 const currentTerms = d => d.terms[d.terms.length-1];
 const latest = versions => versions[versions.length-1];
-const ownDeals = () => state.deals.filter(d=>role==='advertiser'||d.personId===personId);
-const canSee = d => d && (role==='advertiser'||d.personId===personId);
+const canSee = d => d && (role==='advertiser'?canManageCampaign(campaignById(d.campaignId)):d.personId===personId);
+const ownDeals = () => state.deals.filter(canSee);
+function canSeeEvent(event){
+ if(event.target!==role)return false;
+ if(role==='blogger')return event.personId===personId;
+ const [page,id]=event.path.split('/');
+ if(page==='campaign')return canManageCampaign(campaignById(id));
+ if(page==='deal')return canSee(dealById(id));
+ return true;
+}
 function eventFor(target,text,path,id){state.events.unshift({id:uid(),target,personId:id||null,text,path,at:now(),read:false});state.events=state.events.slice(0,200)}
 function tellOther(d,text){eventFor(role==='advertiser'?'blogger':'advertiser',text,'deal/'+d.id,d.personId)}
 function activity(d,text,kind='completed'){d.history.push({at:now(),role,text,kind})}
@@ -112,7 +122,7 @@ function deadlineLabel(day){return !day?'Срок не согласован':dea
 function placementDue(p,d,stage){const t=currentTerms(d);return stage==='script'?(p.scriptDue||t.scriptDue||''):stage==='final'?(p.finalDue||t.finalDue||''):stage==='review'?(p.reviewDue||t.reviewDue||''):stage==='publication'?(p.plannedDate||t.date):stage==='stats'?statsDue(p,d):''}
 function taskEntry(text,sub,path,due='',extra={}){return {text,sub,path,due,timing:deadlineState(due),...extra}}
 function tasks(){const rows=[];
- if(role==='advertiser')for(const c of state.campaigns.filter(c=>c.status==='active'))for(const a of c.request.applications.filter(a=>a.status==='pending'))rows.push(taskEntry('Рассмотреть отклик',c.name+' · '+person(a.personId).name,campaignApplicationPath(c,a)));
+ if(role==='advertiser')for(const c of state.campaigns.filter(c=>canManageCampaign(c)&&c.status==='active'))for(const a of c.request.applications.filter(a=>a.status==='pending'))rows.push(taskEntry('Рассмотреть отклик',c.name+' · '+person(a.personId).name,campaignApplicationPath(c,a)));
  for(const d of ownDeals()){
  const c=campaignById(d.campaignId),t=currentTerms(d),sub=c.name+' · '+(role==='advertiser'?person(d.personId).name:(c.brand||'Рекламодатель')),base={dealId:d.id};
  const push=(text,path='deal/'+d.id,due='',extra={})=>rows.push(taskEntry(text,sub,path,due,{...base,...extra}));
@@ -154,6 +164,18 @@ function saveProfilePortfolio(profile,works){
  profile.portfolio=works[0]?.url||'';
 }
 function normalizeState(){
+ // Apply the agreed deadline once to the existing demonstration task.
+ if(!state.coffeeScriptDeadlineUpdate){
+  const example=dealById('ex-deal-coffee-7');
+  const placement=example?.placements.find(p=>p.id==='ex-placement-coffee-7');
+  if(placement&&latest(placement.scriptVersions)?.status==='revision'){
+   placement.scriptDue='2026-12-18';
+   currentTerms(example).scriptDue='2026-12-18';
+   state.coffeeScriptDeadlineUpdate=true;
+  }
+ }
+ const externalExample=campaignById('ex-campaign-studio');
+ if(externalExample)externalExample.advertiserAccess ??= 'external';
  state.articleInteractions ||= {};
  if(!state.articleCommentExamplesVersion){
   const discussion=state.articleInteractions.brief ||= {likes:[],comments:[]};

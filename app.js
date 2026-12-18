@@ -160,12 +160,13 @@ function render(){
  const advertiser=['campaigns','campaign','create','compare','add','invite','company-profile'];
  if(advertiser.includes(r)&&role!=='advertiser')content=missing();
  else switch(r){
- case 'overview':content=['today','overdue'].includes(id)?taskPage(id):overview();break;
+ case 'overview':content=['today','overdue'].includes(id)?taskPage(id):overview(id);break;
  case 'tasks':content=taskPage(id);break;
  case 'article':content=articleView(id);break;
+ case 'articles':content=articlesView();break;
  case 'create':content=campaignForm();break;
  case 'company-profile':content=companyProfile(id==='edit');break;
- case 'campaigns':content=head('Мои кампании','',link('Все задачи','tasks','button')+link('Создать кампанию','create','button primary'))+campaignRows();break;
+ case 'campaigns':content=campaignsView(id);break;
  case 'campaign':content=campaignView(campaignById(id),view,pid);break;
  case 'bloggers':content=catalogue(role==='advertiser'?id:undefined);break;
  case 'saved':content=catalogue(role==='advertiser'?id:undefined,true);break;
@@ -173,24 +174,26 @@ function render(){
  case 'profile':content=profileView(person(id),role==='advertiser'?view:undefined,false,role==='advertiser'||pid==='saved'?pid:undefined,platform);break;
  case 'creator-profile':content=role==='blogger'?(id==='edit'?editProfile():id==='reviews'?creatorReviewInbox():profileView(person(personId),null,true,undefined,view)):missing();break;
  case 'add':content=person(id)?addView(id,view,pid):missing();break;
- case 'invite':content=inviteView(campaignById(id),person(view));break;
+ case 'invite':content=canManageCampaign(campaignById(id))?inviteView(campaignById(id),person(view)):missing();break;
  case 'requests':
-  content=id==='mine'&&role==='blogger'?creatorWorkspace('negotiation'):
+  content=id==='filter'?requestList(view):id==='mine'&&role==='blogger'?creatorWorkspace('negotiation'):
    id&&id!=='mine'?requestView(campaignById(id),view==='mine'):requestList();
   break;
  case 'projects':content=role==='blogger'?creatorWorkspace(id):missing();break;
  case 'deal':content=dealView(dealById(id),view,pid);break;
- case 'messages':content=messagesView();break;
- case 'notifications':content=notifications();break;
+ case 'messages':content=workspaceMessages();break;
+ case 'notifications':content=notifications(id);break;
  case 'help':content=help();break;
- case 'team':content=teamView();break;
+ case 'team':content=workspaceMessages('team',teamView(true));break;
  default:content=missing();
  }
  const main=$('#main');
  main.dataset.page=r;
+ main.dataset.role=role;
+ main.dataset.tone=tone();
  main.innerHTML=(storageFailed?'<div class="form-error">Изменения не сохранены. '+button('Повторить сохранение','retry-save')+'</div>':'')+content;
  const pageTitle=r==='tasks'||r==='overview'&&['today','overdue'].includes(id)?'Задачи':r==='overview'?'Главная':$('#main h1')?.textContent||'БЛОГЕРЫ ТУТ';
- document.title=pageTitle+' · БЛОГЕРЫ ТУТ';renderedPath=route().join('/');renderedDraftScope=draftScope();dirty=restoreFormDrafts();if(conflict)showConflict();if(typeof applyTypography==='function'){applyTypography($('#main'));applyTypography($('#sidebar'));}if(typeof hydrateCompanyVideos==='function')hydrateCompanyVideos($('#main'));hydrateProfileAvatars(document);
+ document.title=pageTitle+' · Bloggo';renderedPath=route().join('/');renderedDraftScope=draftScope();dirty=restoreFormDrafts();if(conflict)showConflict();if(typeof applyTypography==='function'){applyTypography($('#main'));applyTypography($('#sidebar'));}if(typeof hydrateCompanyVideos==='function')hydrateCompanyVideos($('#main'));hydrateProfileAvatars(document);
  updateChannelEditor($('#main form[data-form="profile"]'));
  if(jumpToWorks)requestAnimationFrame(()=>{
   if(route().join('/')!=='creator-profile/edit/works')return;
@@ -301,7 +304,7 @@ function handleSubmit(f,fd,intent){const type=f.dataset.form,id=f.dataset.id;
  if(type==='shortlist'){
   requireRole('advertiser');
   const c=campaignById(fd.get('campaignId'));
-  assertOK(c?.status==='active'&&person(id),'Выберите активную кампанию и доступного блогера.');
+  assertOK(canManageCampaign(c)&&c.status==='active'&&person(id),'Выберите активную кампанию и доступного блогера.');
   const exists=c.shortlist.includes(+id);
   if(!exists)c.shortlist.push(+id);
   return {path:f.dataset.stay?undefined:'campaign/'+c.id+'/recruitment',message:exists?'Блогер уже в подборке':'Блогер добавлен в подборку'};
@@ -309,7 +312,7 @@ function handleSubmit(f,fd,intent){const type=f.dataset.form,id=f.dataset.id;
  if(type==='capacity'){
   requireRole('advertiser');
   const c=campaignById(id),target=Number(fd.get('target'));
-  assertOK(c?.status==='active','Кампания закрыта.');
+  assertOK(canManageCampaign(c)&&c.status==='active','Кампания недоступна или закрыта.');
   assertOK(Number.isInteger(target)&&target>Math.max(c.request.target,reserved(c))&&target<=100,
    'Укажите новое число мест: больше текущего и не больше 100.');
   c.request.target=target;
@@ -332,13 +335,13 @@ function handleSubmit(f,fd,intent){const type=f.dataset.form,id=f.dataset.id;
    const {history=[],...snapshot}=previous;
    Object.assign(previous,application,{reason:'',history:[...history,snapshot]});
   }else c.request.applications.push(application);
-  eventFor('advertiser','Новый отклик: '+person(personId).name+' · '+c.name,campaignApplicationPath(c,application));
+  if(c.advertiserAccess!=='external')eventFor('advertiser','Новый отклик: '+person(personId).name+' · '+c.name,campaignApplicationPath(c,application));
   return {path:'projects/negotiation',message:'Отклик отправлен'};
  }
  if(type==='invite'){
   requireRole('advertiser');
   const c=campaignById(id),p=person(f.dataset.person);
-  assertOK(c&&p&&c.status==='active','Кампания недоступна.');
+  assertOK(canManageCampaign(c)&&p&&c.status==='active','Кампания недоступна.');
   assertOK(reserved(c)<c.request.target,'Все места заняты. Увеличьте число мест в подборе авторов.');
   assertOK(!campaignDeals(c).some(d=>d.personId===p.id&&participating(d)),'Уже есть сотрудничество с этим автором.');
   const t=termsFrom(fd);
@@ -422,18 +425,18 @@ function handleAction(action,id){
   }
   return {message:exists?'Блогер убран из сохранённых':'Блогер сохранён'};
  }
- if(action==='read-events'){state.events.filter(e=>e.target===role&&(role==='advertiser'||e.personId===personId)).forEach(e=>e.read=true);return {};}
+ if(action==='read-events'){state.events.filter(canSeeEvent).forEach(e=>e.read=true);return {};}
  if(['close-request','publish-request','complete-campaign','cancel-campaign'].includes(action)){
- requireRole('advertiser');const c=campaignById(id);assertOK(c&&!['completed','cancelled'].includes(c.status),'Кампания уже закрыта.');
+ requireRole('advertiser');const c=campaignById(id);assertOK(canManageCampaign(c)&&!['completed','cancelled'].includes(c.status),'Кампания уже закрыта.');
  if(action==='cancel-campaign'){assertOK(!campaignDeals(c).some(participating),'Сначала завершите или отклоните текущие сотрудничества.');c.status='cancelled';c.request.status='closed';c.request.reason='manual';c.cancelledAt=now();for(const a of c.request.applications.filter(a=>a.status==='pending')){a.status='declined';a.reason='campaign-cancelled';eventFor('blogger','Кампания отменена: '+c.name,'requests/'+c.id+'/mine',a.personId);}return {message:'Кампания отменена. История сохранена'};}
  if(action==='close-request'){c.request.status='closed';c.request.reason='manual';return {message:'Набор закрыт. Полученные отклики сохранены'};}
  if(action==='publish-request'){assertOK(reserved(c)<c.request.target,'Все места уже заняты.');const reopening=c.request.status==='closed';c.request.status='open';c.request.reason='';return {message:reopening?'Набор возобновлён':'Заявка опубликована'};}
  const ds=campaignDeals(c).filter(participating);assertOK(ds.length&&ds.every(d=>d.status==='completed')&&c.request.status!=='open','Сначала завершите сотрудничества и закройте набор.');c.status='completed';c.completedAt=now();for(const a of c.request.applications.filter(a=>a.status==='pending')){a.status='declined';eventFor('blogger','Кампания завершена, отклик закрыт: '+c.name,'requests/'+c.id+'/mine',a.personId);}return {message:'Кампания завершена'};
  }
  if(action==='decline-application'){
- requireRole('advertiser');const [cid,aid]=id.split(':'),c=campaignById(cid),a=c?.request.applications.find(a=>a.id===aid);assertOK(a?.status==='pending','Отклик уже рассмотрен.');a.status='declined';eventFor('blogger','Отклик отклонен: '+c.name,'requests/'+c.id+'/mine',a.personId);return {message:'Отклик отклонен'};
+ requireRole('advertiser');const [cid,aid]=id.split(':'),c=campaignById(cid),a=c?.request.applications.find(a=>a.id===aid);assertOK(canManageCampaign(c)&&a?.status==='pending','Отклик недоступен или уже рассмотрен.');a.status='declined';eventFor('blogger','Отклик отклонен: '+c.name,'requests/'+c.id+'/mine',a.personId);return {message:'Отклик отклонен'};
  }
- if(action==='withdraw-application'){requireRole('blogger');const c=campaignById(id),a=c?.request.applications.find(a=>a.personId===personId);assertOK(a?.status==='pending','Отклик уже рассмотрен.');a.status='withdrawn';eventFor('advertiser','Блогер отозвал отклик: '+c.name,campaignApplicationPath(c,a));return {message:'Отклик отозван'};}
+ if(action==='withdraw-application'){requireRole('blogger');const c=campaignById(id),a=c?.request.applications.find(a=>a.personId===personId);assertOK(a?.status==='pending','Отклик уже рассмотрен.');a.status='withdrawn';if(c.advertiserAccess!=='external')eventFor('advertiser','Блогер отозвал отклик: '+c.name,campaignApplicationPath(c,a));return {message:'Отклик отозван'};}
  const d=requireDeal(id),t=currentTerms(d),c=campaignById(d.campaignId);
  if(['accept-change','reject-change'].includes(action)){const pending=d.pendingTerms;assertOK(d.status==='active'&&pending&&!pending.approved[role],'Нет предложения для рассмотрения.');if(action==='reject-change'){d.changeHistory ||= [];d.changeHistory.push({...pending,status:'rejected',reviewedAt:now(),reviewedBy:role});d.pendingTerms=null;activity(d,'Изменение условий отклонено');tellOther(d,'Изменение условий отклонено: '+c.name);return {message:'Прежние условия сохранены'};}validateTerms(pending,c);validatePlans(pending,d,c);assertOK(d.payment.status==='unmarked'||pending.price===t.price,'После отметки оплаты стоимость не меняется.');pending.approved[role]=true;for(const p of d.placements){const plan=pending.placementPlans?.find(x=>x.id===p.id);if(plan)Object.assign(p,plan);else if(p.plannedDate===t.date)p.plannedDate=pending.date;}d.terms.push(pending);d.pendingTerms=null;activity(d,'Изменение условий подтверждено обеими сторонами');tellOther(d,'Новые условия действуют: '+c.name);return {message:'Условия обновлены. Материалы и история сохранены'};}
  if(['accept-cancel','reject-cancel'].includes(action)){const request=d.cancelRequest;assertOK(d.status==='active'&&request?.status==='pending'&&request.by!==role,'Нет запроса отмены для рассмотрения.');request.status=action==='accept-cancel'?'accepted':'rejected';request.reviewedAt=now();if(action==='accept-cancel'){d.status='cancelled';d.cancelledAt=now();d.pendingTerms=null;reconcileRecruitment(c);}activity(d,action==='accept-cancel'?'Отмена подтверждена обеими сторонами':'Запрос отмены отклонен');tellOther(d,(action==='accept-cancel'?'Сотрудничество отменено: ':'Отмена отклонена: ')+c.name);return {message:action==='accept-cancel'?'Сотрудничество отменено. Данные сохранены':'Сотрудничество продолжается'};}
