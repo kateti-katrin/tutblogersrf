@@ -2,7 +2,7 @@ const link=(text,path,cls='')=>`<a class="${cls}" href="#${path}">${text}</a>`;
 const button=(text,action,id='',cls='')=>`<button class="${cls}" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
 const badge=(text,cls='')=>`<span class="badge ${cls}">${esc(text)}</span>`;
 const external=(url,text)=>safeUrl(url)?`<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${text} ↗</a>`:'';
-const avatar=p=>`<span class="avatar" aria-hidden="true"${p?.avatarMediaId?` data-avatar-id="${esc(p.avatarMediaId)}"`:''}>${esc((p?.name||'ТБ').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase())}</span>`;
+const avatar=p=>`<span class="avatar" aria-hidden="true"${p?.avatarMediaId?` data-avatar-id="${esc(p.avatarMediaId)}"`:''}>${p===state.company&&p.name==='Линия'&&!p.avatarMediaId?'<img src="assets/line-avatar.webp" alt="" width="320" height="320">':esc((p?.name||'ТБ').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase())}</span>`;
 const field=(label,name,value='',type='text',attrs='')=>`<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
 const area=(label,name,value='',attrs='required')=>`<label class="field">${label}<textarea aria-label="${esc(label)}" name="${name}" maxlength="10000" ${attrs}>${esc(value)}</textarea></label>`;
 const select=(label,name,options,value)=>`<label class="field">${label}<select aria-label="${esc(label)}" name="${name}">${options.map(x=>{const [v,t]=Array.isArray(x)?x:[x,x];return `<option value="${v}" ${String(value)===String(v)?'selected':''}>${t}</option>`}).join('')}</select></label>`;
@@ -948,8 +948,8 @@ function profileHandleField(account){
  return field('Ник','handle',profileHandle(account),'text','maxlength="33" placeholder="@имя" autocapitalize="none" spellcheck="false"');
 }
 const portfolioClips={
- street:{credit:'Ali Alcántara',source:'https://www.pexels.com/video/people-walking-on-sidewalk-in-a-narrow-street-15202165/'},
- style:{credit:'Miriam Alonso',source:'https://www.pexels.com/video/woman-crossing-the-pedestrian-7578131/'},
+ street:{poster:'assets/work-street-cover.webp',credit:'Ali Alcántara',source:'https://www.pexels.com/video/people-walking-on-sidewalk-in-a-narrow-street-15202165/'},
+ style:{poster:'assets/work-style-cover.webp',credit:'Miriam Alonso',source:'https://www.pexels.com/video/woman-crossing-the-pedestrian-7578131/'},
 };
 function profileWorks(p){
  let works=Array.isArray(p.gallery)?p.gallery.filter(w=>w?.title):[];
@@ -969,7 +969,7 @@ function profileWorks(p){
 function workTypeLabel(type){return {story:'Истории',post:'Пост',video:'Видео',reel:'Видео'}[type]||'Материал'}
 function workMeta(w){return [workTypeLabel(w.type),w.duration].filter(Boolean).join(' · ')}
 function workVideo(w){
- if(Object.hasOwn(portfolioClips,w.clip))return {src:'assets/work-'+w.clip+'.mp4',poster:'assets/work-'+w.clip+'.jpg'};
+ if(Object.hasOwn(portfolioClips,w.clip))return {src:'assets/work-'+w.clip+'.mp4',poster:portfolioClips[w.clip].poster};
  if(w.mediaId)return {mediaId:w.mediaId};
  const url=safeUrl(w.url);
  return url&&/\.(mp4|webm|ogv)$/i.test(new URL(url).pathname)?{src:url}:null;

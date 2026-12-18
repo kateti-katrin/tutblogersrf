@@ -122,11 +122,11 @@ function deadlineLabel(day){return !day?'Срок не согласован':dea
 function placementDue(p,d,stage){const t=currentTerms(d);return stage==='script'?(p.scriptDue||t.scriptDue||''):stage==='final'?(p.finalDue||t.finalDue||''):stage==='review'?(p.reviewDue||t.reviewDue||''):stage==='publication'?(p.plannedDate||t.date):stage==='stats'?statsDue(p,d):''}
 function taskEntry(text,sub,path,due='',extra={}){return {text,sub,path,due,timing:deadlineState(due),...extra}}
 function tasks(){const rows=[];
- if(role==='advertiser')for(const c of state.campaigns.filter(c=>canManageCampaign(c)&&c.status==='active'))for(const a of c.request.applications.filter(a=>a.status==='pending'))rows.push(taskEntry('Рассмотреть отклик',c.name+' · '+person(a.personId).name,campaignApplicationPath(c,a)));
+ if(role==='advertiser')for(const c of state.campaigns.filter(c=>canManageCampaign(c)&&c.status==='active'))for(const a of c.request.applications.filter(a=>a.status==='pending'))rows.push(taskEntry('Рассмотреть отклик',c.name+' · '+person(a.personId).name,campaignApplicationPath(c,a),a.responseDue||''));
  for(const d of ownDeals()){
  const c=campaignById(d.campaignId),t=currentTerms(d),sub=c.name+' · '+(role==='advertiser'?person(d.personId).name:(c.brand||'Рекламодатель')),base={dealId:d.id};
  const push=(text,path='deal/'+d.id,due='',extra={})=>rows.push(taskEntry(text,sub,path,due,{...base,...extra}));
- if(d.status==='negotiation'&&!t.approved[role])push('Подтвердить условия');
+ if(d.status==='negotiation'&&!t.approved[role])push('Подтвердить условия','deal/'+d.id,t.acceptDue||'');
  if(d.status!=='active')continue;
  if(d.issues?.some(i=>i.status==='open'&&i.by===role))push('Проверить открытый вопрос');
  if(d.pendingTerms&&!d.pendingTerms.approved[role])push('Рассмотреть изменение условий');
@@ -136,7 +136,7 @@ function tasks(){const rows=[];
  else {if(t.script&&(!s||s.status==='revision')){text=s?'Исправить сценарий':'Подготовить сценарий';stage='script'}else if((!t.script||s?.status==='approved')&&(!f||f.status==='revision')){text=f?'Исправить материал':'Подготовить материал';stage='final'}else if(f?.status==='approved'&&(!p.publication||p.publication.status==='revision')){text=p.publication?'Исправить публикацию':'Добавить ссылку';stage='publication'}else if(p.publication?.status==='approved'&&(!st||st.status==='revision')&&(st?.status==='revision'||statsDue(p,d)<=today())){text=st?'Уточнить статистику':'Добавить статистику';stage='stats'}}
  if(text)rows.push(taskEntry(text,sub+' · Размещение '+p.number,'deal/'+d.id+'/placement/'+p.id+'/'+stage,placementDue(p,d,review?'review':stage),{dealId:d.id,placementId:p.id,placementNumber:p.number,stage}));
  }
- if(role==='blogger'&&d.payment.status==='sent')push('Подтвердить оплату','deal/'+d.id+'/payment');
+ if(role==='blogger'&&d.payment.status==='sent')push('Подтвердить оплату','deal/'+d.id+'/payment',d.payment.confirmBy||'');
  if(role==='advertiser'&&d.payment.status==='disputed')push('Уточнить оплату','deal/'+d.id+'/payment');
  if(role==='advertiser'&&d.payment.status==='unmarked'&&(t.paymentMode==='prepay'||t.paymentDue||d.placements.some(p=>p.publication?.status==='approved')))push('Отметить оплату','deal/'+d.id+'/payment',t.paymentDue||'');
  if(role==='advertiser'&&readyToComplete(d))push('Завершить сотрудничество');
@@ -145,13 +145,13 @@ function tasks(){const rows=[];
 }
 function waitingItems(){const rows=[],ts=tasks();
  for(const d of ownDeals().filter(d=>['active','negotiation'].includes(d.status))){const c=campaignById(d.campaignId),sub=c.name,has=(pid)=>ts.some(t=>t.dealId===d.id&&t.placementId===pid),push=(text,due='',p=null)=>rows.push(taskEntry(text,sub,'deal/'+d.id+(p?'/placement/'+p.id:''),due,{dealId:d.id,placementId:p?.id}));
- if(d.status==='negotiation'&&currentTerms(d).approved[role])push(dealStatus(d));
+ if(d.status==='negotiation'&&currentTerms(d).approved[role])push(dealStatus(d),currentTerms(d).acceptDue||'');
  if(d.pendingTerms?.approved[role])push('Ждем подтверждения новых условий');
  if(d.cancelRequest?.status==='pending'&&d.cancelRequest.by===role)push('Ждем ответа на запрос отмены');
  if(d.status!=='active')continue;
  if(d.issues?.some(i=>i.status==='open'&&i.by!==role))push('Открыт вопрос по сотрудничеству');
  for(const p of d.placements){if(has(p.id)||latest(p.statsVersions)?.status==='approved')continue;const future=p.publication?.status==='approved'&&!latest(p.statsVersions)&&statsDue(p,d)>today(),t=currentTerms(d),stage=role==='blogger'?'review':t.script&&latest(p.scriptVersions)?.status!=='approved'?'script':latest(p.finalVersions)?.status!=='approved'?'final':p.publication?.status!=='approved'?'publication':'stats';push(future?'Статистика будет нужна '+date(statsDue(p,d)):placementStatus(p,d),future?statsDue(p,d):placementDue(p,d,stage),p)}
- if(d.payment.status==='sent'&&role==='advertiser')push('Ждем подтверждения получения оплаты');
+ if(d.payment.status==='sent'&&role==='advertiser')push('Ждем подтверждения получения оплаты',d.payment.confirmBy||'');
  if(d.payment.status==='unmarked'&&role==='blogger'&&(currentTerms(d).paymentMode==='prepay'||currentTerms(d).paymentDue||d.placements.some(p=>p.publication?.status==='approved')))push('Ждем отметку оплаты рекламодателем',currentTerms(d).paymentDue||'');
  if(role==='blogger'&&readyToComplete(d))push('Ждем завершения рекламодателем');
  }
@@ -164,15 +164,41 @@ function saveProfilePortfolio(profile,works){
  profile.portfolio=works[0]?.url||'';
 }
 function normalizeState(){
- // Apply the agreed deadline once to the existing demonstration task.
- if(!state.coffeeScriptDeadlineUpdate){
-  const example=dealById('ex-deal-coffee-7');
-  const placement=example?.placements.find(p=>p.id==='ex-placement-coffee-7');
-  if(placement&&latest(placement.scriptVersions)?.status==='revision'){
-   placement.scriptDue='2026-12-18';
-   currentTerms(example).scriptDue='2026-12-18';
-   state.coffeeScriptDeadlineUpdate=true;
+ // Reschedule only the original demo records, including profiles saved before this update.
+ if(!state.december18DemoSchedule){
+  const reviewDates=[
+   ['wardrobe-1','2026-12-18'],['care-7','2026-12-17'],
+   ['weekend-7','2026-12-21'],['home-7','2026-12-22'],
+  ];
+  for(const [key,due] of reviewDates){
+   const deal=dealById('ex-deal-'+key);
+   if(deal?.status==='active'&&deal.terms.length===1){
+    const placement=deal.placements.find(p=>p.id==='ex-placement-'+key);
+    if(placement){
+     currentTerms(deal).reviewDue=due;
+     placement.reviewDue=due;
+    }
+   }
   }
+  for(const [key,due] of [['care-3','2026-12-21'],['home-7','2026-12-23']]){
+   const deal=dealById('ex-deal-'+key);
+   if(deal?.status==='active'&&deal.terms.length===1&&deal.payment.status==='unmarked')currentTerms(deal).paymentDue=due;
+  }
+  for(const [slug,author,due] of [['wardrobe',3,'2026-12-21'],['coffee',6,'2026-12-22']]){
+   const application=campaignById('ex-campaign-'+slug)?.request.applications.find(a=>a.id==='ex-application-pending-'+slug+'-'+author);
+   if(application?.status==='pending')application.responseDue=due;
+  }
+  const coffee=dealById('ex-deal-coffee-7');
+  const script=coffee?.placements.find(p=>p.id==='ex-placement-coffee-7');
+  if(coffee?.status==='active'&&coffee.terms.length===1&&latest(script?.scriptVersions||[])?.status==='revision'){
+   script.scriptDue='2026-12-18';
+   currentTerms(coffee).scriptDue='2026-12-18';
+  }
+  const invitation=dealById('ex-deal-wardrobe-7');
+  if(invitation?.status==='negotiation')currentTerms(invitation).acceptDue='2026-12-21';
+  const city=dealById('ex-deal-city-7');
+  if(city?.status==='active'&&city.payment.status==='sent')city.payment.confirmBy='2026-12-17';
+  state.december18DemoSchedule=true;
  }
  const externalExample=campaignById('ex-campaign-studio');
  if(externalExample)externalExample.advertiserAccess ??= 'external';
