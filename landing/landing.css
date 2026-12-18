@@ -24,7 +24,7 @@ h1,h2,h3,p{margin:0}
 .button-white{background:white;color:var(--ink)}
 .button-white:hover{background:#eae0ff}
 .hero{position:relative;display:grid;place-items:center;isolation:isolate;min-height:520px;overflow:hidden;padding:38px 28px;background:#ece3fb;border-radius:var(--radius)}
-.hero-ribbon{position:absolute;z-index:-1;top:52%;left:-7%;width:115%;height:130px;border-radius:100%;background:#dfcafa;transform:rotate(-10deg)}
+.hero-ribbon{position:absolute;z-index:-1;top:52%;left:-7%;width:115%;height:130px;border-radius:100%;background:#dfcafa;transform:rotate(-10deg);filter:blur(clamp(23px,3vw,44px))}
 .hero-content{position:relative;z-index:2;display:grid;justify-items:center;gap:18px;text-align:center}
 .hero h1{font-size:clamp(50px,6.65vw,99px);font-weight:650;line-height:.92;letter-spacing:-.083em}
 .hero-content p{max-width:340px;color:#3e344c;font-size:16px;line-height:1.45}
