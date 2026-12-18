@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1161 530 69 70"><defs><radialGradient id="paint2_radial_1_2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1176.89 553.235) rotate(-19.6988) scale(59.5025 59.4154)">
+<stop stop-color="#FFD19A" />
+<stop offset="1" stop-color="#F4A354" />
+</radialGradient><radialGradient id="paint3_radial_1_2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1259.48 499.67) rotate(7.42347) scale(106.006)">
+<stop stop-color="#E2FA91" />
+<stop offset="1" stop-color="#A9D737" />
+</radialGradient><radialGradient id="paint4_radial_1_2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1344.47 568.808) rotate(-14.4284) scale(76)">
+<stop stop-color="#A9C9FA" />
+<stop offset="1" stop-color="#6893DB" />
+</radialGradient></defs>
+<path d="M1168.45 577.168C1161.41 560.538 1169.72 543.81 1185.97 537.99C1202.95 531.914 1219.28 540.629 1224.56 557.619C1229.83 574.61 1222.74 587.938 1206 593.929C1189.27 599.92 1175.33 594.123 1168.45 577.168Z" fill="url(#paint2_radial_1_2)" />
+<path d="M1189.64 571.577C1190.58 571.241 1190.78 569.428 1190.1 567.527C1189.42 565.626 1188.11 564.357 1187.17 564.692C1186.24 565.028 1186.03 566.841 1186.71 568.742C1187.39 570.643 1188.7 571.913 1189.64 571.577Z" fill="#30263B" />
+<path d="M1204.46 566.271C1205.4 565.935 1205.61 564.122 1204.92 562.22C1204.24 560.319 1202.93 559.05 1202 559.386C1201.06 559.721 1200.85 561.535 1201.53 563.436C1202.21 565.337 1203.52 566.606 1204.46 566.271Z" fill="#30263B" />
+<path d="M1194.77 576.106C1198.15 576.513 1201.02 575.486 1203.37 573.025C1202.4 576.339 1197.62 578.051 1194.77 576.106Z" fill="#30263B" />
+</svg>
